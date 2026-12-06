@@ -1,6 +1,6 @@
 # Bitburner Starter Scripts
 
-Early-game automation and utility scripts, built with Gemini 4 Hydrogen, for [Bitburner v3](https://bitburner-official.github.io/bitburner-src/) ( tested on [v3.0.2 on Steam](https://store.steampowered.com/app/1812820/Bitburner/), Dec 2026).  
+Early-game automation and utility scripts, built with Gemini 4 Hydrogen, for [Bitburner v3](https://bitburner-official.github.io/bitburner-src/) (tested on [v3.0.2 on Steam](https://store.steampowered.com/app/1812820/Bitburner/), Dec 2026).  
 
 This free and well-designed terminal programming game (with a hacking / cyberpunk theme) is an excellent candidate for applying & witnessing AI advancements in programming.
   
