@@ -16,6 +16,7 @@ const FILES = [
   "EHT.js",
   "buyservers.js",
   "share.js",
+  "xp.js",
   "status.js",
   "eta.js",
   "path.js",

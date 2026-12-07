@@ -3,12 +3,11 @@
  * https://github.com/steventrev/bitburner_v3_starter_scripts
  */
 
-// One-command bootstrapper for fresh starts, post-prestige runs, and re-runs
-// after buying new port openers or upgrading home RAM.
-// Usage: run start.js [target] [--targets=5] [--darknet] [--share] [--reset]
+// One-command bootstrapper for fresh starts, post-prestige runs, and re-runs.
+// Auto-scales from EHT (< 64GB home RAM) to full batch + buyservers + share + XP + Darknet (64GB+).
+// Usage: run start.js [target] [--targets=N] [--reset] [--no-share] [--no-xp] [--no-darknet]
 
 const BATCH_MIN_HOME_RAM = 64;
-const DEFAULT_BATCH_TARGETS = 5;
 
 /** @param {NS} ns */
 export async function main(ns) {
@@ -17,11 +16,9 @@ export async function main(ns) {
   const explicitTarget = positional[0] || null;
 
   const doReset = flags.includes("--reset");
-  const startDarknet = flags.includes("--darknet");
-  const startShare = flags.includes("--share");
-
-  const targetsFlag = flags.find((f) => f.startsWith("--targets="));
-  const maxTargets = targetsFlag ? Math.max(1, Number(targetsFlag.split("=")[1]) || DEFAULT_BATCH_TARGETS) : DEFAULT_BATCH_TARGETS;
+  const skipShare = flags.includes("--no-share");
+  const skipXp = flags.includes("--no-xp");
+  const skipDarknet = flags.includes("--no-darknet");
 
   // 1. Discover and root all reachable servers
   const allServers = scanAll(ns);
@@ -29,61 +26,67 @@ export async function main(ns) {
   const rootedCount = allServers.filter((h) => h !== "home" && ns.hasRootAccess(h)).length;
   ns.tprint(`Rooted ${newlyRooted} new server(s) (${rootedCount} total rooted).`);
 
-  // 2. Optional clean reset of hacking/batch scripts
+  // 2. Optional clean reset of hacking, batch, share, and XP scripts
   if (doReset) {
-    stopHackingScripts(ns, allServers);
-    ns.tprint("Stopped existing hacking/batch scripts across the network.");
+    stopManagedScripts(ns, allServers);
+    ns.tprint("Stopped existing hacking, batch, share, and XP scripts across the network.");
   }
 
-  // 3. Choose EHT (early game) vs multi-target HWGW batching (64GB+ home RAM)
+  // 3. Choose EHT (early game) vs full auto-suite (64GB+ home RAM)
   const homeRam = ns.getServerMaxRam("home");
+  const pservs = ns.cloud.getServerNames();
 
   if (homeRam < BATCH_MIN_HOME_RAM) {
-    ns.tprint(`Home RAM is ${homeRam}GB (< ${BATCH_MIN_HOME_RAM}GB) -> running deploy.js (EHT mode).`);
+    ns.tprint(`Home RAM is ${ns.format.ram(homeRam, 0)} (< ${BATCH_MIN_HOME_RAM}GB) -> running deploy.js (EHT mode).`);
     if (ns.fileExists("deploy.js", "home")) {
       const args = explicitTarget ? [explicitTarget] : [];
       ns.run("deploy.js", 1, ...args);
     } else {
       ns.tprint("ERROR: deploy.js not found on home.");
     }
-  } else {
-    ns.tprint(`Home RAM is ${ns.format.ram(homeRam)} -> starting batch mode.`);
+    return;
+  }
 
-    // Clear any leftover EHT.js across the network
-    for (const host of allServers) {
-      if (ns.hasRootAccess(host) && ns.scriptRunning("EHT.js", host)) {
-        ns.scriptKill("EHT.js", host);
-      }
-    }
+  const targetsFlag = flags.find((f) => f.startsWith("--targets="));
+  const defaultTargets = pservs.length >= 4 ? 10 : 5;
+  const maxTargets = targetsFlag ? Math.max(1, Number(targetsFlag.split("=")[1]) || defaultTargets) : defaultTargets;
 
-    // Start cloud server auto-buyer/upgrader
-    if (ns.fileExists("buyservers.js", "home") && !ns.scriptRunning("buyservers.js", "home")) {
-      ns.run("buyservers.js");
-      ns.tprint("Started buyservers.js");
-    }
+  ns.tprint(`Home RAM is ${ns.format.ram(homeRam, 0)} -> starting full auto-suite.`);
 
-    // Start HWGW batcher(s)
-    if (ns.fileExists("batch/batch.js", "home")) {
-      const targets = explicitTarget ? [explicitTarget] : selectTopTargets(ns, allServers, maxTargets);
-      const started = [];
-      for (const t of targets) {
-        if (!ns.isRunning("batch/batch.js", "home", t)) {
-          const pid = ns.run("batch/batch.js", 1, t);
-          if (pid !== 0) started.push(t);
-        }
-      }
-      if (started.length > 0) {
-        ns.tprint(`Started batch/batch.js on: ${started.join(", ")}`);
-      } else {
-        ns.tprint(`batch/batch.js already running on top target(s): ${targets.join(", ")} (pass --reset to restart).`);
-      }
-    } else {
-      ns.tprint("ERROR: batch/batch.js not found on home.");
+  // Clear any leftover EHT.js across the network
+  for (const host of allServers) {
+    if (ns.hasRootAccess(host) && ns.scriptRunning("EHT.js", host)) {
+      ns.scriptKill("EHT.js", host);
     }
   }
 
-  // 4. Optional Darknet scripts
-  if (startDarknet) {
+  // Start cloud server auto-buyer/upgrader
+  if (ns.fileExists("buyservers.js", "home") && !ns.scriptRunning("buyservers.js", "home")) {
+    ns.run("buyservers.js");
+    ns.tprint("Started buyservers.js");
+  }
+
+  // Start HWGW batcher(s)
+  if (ns.fileExists("batch/batch.js", "home")) {
+    const targets = explicitTarget ? [explicitTarget] : selectTopTargets(ns, allServers, maxTargets);
+    const started = [];
+    for (const t of targets) {
+      if (!ns.isRunning("batch/batch.js", "home", t)) {
+        const pid = ns.run("batch/batch.js", 1, t);
+        if (pid !== 0) started.push(t);
+      }
+    }
+    if (started.length > 0) {
+      ns.tprint(`Started batch/batch.js on: ${started.join(", ")}`);
+    } else {
+      ns.tprint(`batch/batch.js already running on top target(s) (pass --reset to rebalance).`);
+    }
+  } else {
+    ns.tprint("ERROR: batch/batch.js not found on home.");
+  }
+
+  // 4. Auto-start Darknet if unlocked (darkweb exists)
+  if (!skipDarknet && ns.serverExists("darkweb")) {
     if (ns.fileExists("darknet/DarkServer.js", "home") && !ns.scriptRunning("darknet/DarkServer.js", "home")) {
       ns.run("darknet/DarkServer.js");
       ns.tprint("Started darknet/DarkServer.js");
@@ -94,24 +97,42 @@ export async function main(ns) {
     }
   }
 
-  // 5. Optional faction rep booster (home + second half of purchased servers)
-  if (startShare && ns.fileExists("share.js", "home")) {
-    const pservs = ns.cloud.getServerNames();
-    const shareStartIdx = Math.ceil(pservs.length / 2);
-    const sharePservs = pservs.slice(shareStartIdx);
+  // 5. Auto-allocate purchased servers: 50% batching, 25% share, 25% XP
+  if (pservs.length >= 4) {
+    const shareStart = Math.ceil(pservs.length * 0.5);
+    const xpStart = Math.ceil(pservs.length * 0.75);
+    const sharePservs = pservs.slice(shareStart, xpStart);
+    const xpPservs = pservs.slice(xpStart);
 
-    let sharedCount = 0;
-    for (const host of sharePservs) {
-      if (!ns.scriptRunning("share.js", host)) {
-        ns.scp("share.js", host, "home");
-        if (ns.exec("share.js", host) !== 0) sharedCount++;
+    if (!skipShare && ns.fileExists("share.js", "home")) {
+      let sharedCount = 0;
+      for (const host of sharePservs) {
+        if (!ns.scriptRunning("share.js", host)) {
+          ns.scp("share.js", host, "home");
+          if (ns.exec("share.js", host) !== 0) sharedCount++;
+        }
+      }
+      if (sharedCount > 0) {
+        ns.tprint(`Started share.js on ${sharedCount} purchased server(s) (${sharePservs[0]}..${sharePservs[sharePservs.length - 1]}).`);
       }
     }
 
-    if (!ns.scriptRunning("share.js", "home")) {
-      ns.run("share.js");
+    if (!skipXp && ns.fileExists("xp.js", "home")) {
+      const xpTarget = ns.hasRootAccess("joesguns") ? "joesguns" : "n00dles";
+      let xpCount = 0;
+      for (const host of xpPservs) {
+        if (!ns.scriptRunning("xp.js", host)) {
+          ns.scp("xp.js", host, "home");
+          if (ns.exec("xp.js", host, 1, xpTarget) !== 0) xpCount++;
+        }
+      }
+      if (xpCount > 0) {
+        ns.tprint(`Started xp.js (${xpTarget}) on ${xpCount} purchased server(s) (${xpPservs[0]}..${xpPservs[xpPservs.length - 1]}).`);
+      }
     }
-    ns.tprint(`Started share.js on home + ${sharedCount} purchased server(s) (keeping top ${shareStartIdx} pservs free for batching).`);
+  } else if (!skipShare && ns.fileExists("share.js", "home") && !ns.scriptRunning("share.js", "home")) {
+    ns.run("share.js");
+    ns.tprint("Started share.js on home.");
   }
 }
 
@@ -170,8 +191,8 @@ function selectTopTargets(ns, servers, count) {
   return scored.slice(0, count).map((s) => s.host);
 }
 
-function stopHackingScripts(ns, servers) {
-  const toKill = ["EHT.js", "batch/batch.js", "batch/h.js", "batch/w.js", "batch/g.js"];
+function stopManagedScripts(ns, servers) {
+  const toKill = ["EHT.js", "batch/batch.js", "batch/h.js", "batch/w.js", "batch/g.js", "share.js", "xp.js"];
   for (const host of servers) {
     if (!ns.hasRootAccess(host)) continue;
     for (const script of toKill) {

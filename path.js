@@ -36,5 +36,5 @@ export async function main(ns) {
   }
   path.reverse();
 
-  ns.tprint(path.map(s => (s === "home" ? "home" : `connect ${s}`)).join("; "));
+  ns.tprint(path.filter(s => s !== "home").map(s => `connect ${s}`).join("; "));
 }
