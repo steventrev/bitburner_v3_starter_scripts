@@ -1,8 +1,8 @@
 # Bitburner v3 Starter Scripts
 
-Automation and utility scripts for [Bitburner v3](https://bitburner-official.github.io/bitburner-src/) (tested on [v3.0.2 on Steam](https://store.steampowered.com/app/1812820/Bitburner/)). Built with Gemini 4 Hydrogen & Neon. 
+Automation and utility scripts for [Bitburner v3](https://bitburner-official.github.io/bitburner-src/) (tested on [v3.0.2 on Steam](https://store.steampowered.com/app/1812820/Bitburner/)). Built with Gemini 4 Hydrogen & Neon.
 
-See the [official Bitburner docs](https://github.com/bitburner-official/bitburner-src/blob/stable/src/Documentation/doc/en/index.md) for API details.
+Want to see what happens under the hood? Read [how-it-works.md](how-it-works.md). For game API details, check the [official Bitburner docs](https://github.com/bitburner-official/bitburner-src/blob/stable/src/Documentation/doc/en/index.md).
 
 ## Quick start
 
@@ -51,13 +51,13 @@ Re-run `run pull.js` anytime to update, or `run pull.js --clean` to wipe old `.j
 
 ## Scripts
 
-- `pull.js [--clean]` downloads or self-updates all scripts onto `home`.
-- `start.js [target] [--targets=N] [--reset] [--no-share] [--no-xp] [--no-darknet]` roots servers and auto-scales from `deploy.js` (`< 64GB` `home` RAM) to `buyservers.js`, multi-target `batch/batch.js`, Darknet (when unlocked), `share.js` (25% of `pserv-*`), and `xp.js` (25% of `pserv-*`).
-- `deploy.js [target] [--home]` roots servers and spreads `EHT.js`.
+- `pull.js [--clean]` downloads or updates all scripts onto `home`.
+- `start.js [target] [--targets=N] [--reset] [--no-share] [--no-xp] [--no-darknet]` roots servers and launches the right suite for your current `home` RAM.
+- `deploy.js [target] [--home]` roots servers and fills public hosts with `EHT.js`.
 - `EHT.js <target>` runs a `2.40GB` weaken, grow, and hack loop.
-- `buyservers.js [maxRamExponent] [--eht]` buys and upgrades `pserv-0` through `pserv-24` for batching (or `EHT.js` with `--eht`).
-- `batch/batch.js [target] [hackFraction]` runs timed HWGW batches (`batch/h.js`, `batch/w.js`, `batch/g.js`) using `Formulas.exe` when available.
-- `share.js` fills free RAM with `ns.share()` threads (`6GB` reserved on `home`).
-- `xp.js [target]` fills free RAM with `ns.weaken()` threads (default `joesguns`) for Hacking XP.
-- `darknet/DarkServer.js`, `darknet/Darkweb.js`, `darknet/setStasisLink.js` automate Darknet (`ns.dnet`) puzzle solving, caches, stasis links, and phishing.
-- `status.js [--all] [--text]`, `eta.js [target]`, `path.js [server]` print compact network status as JSON (with `--all` for full server/batch breakdown or `--text` for human-readable output), payout ETAs, and server `connect` / ready faction backdoor commands.
+- `buyservers.js [maxRamExponent] [--eht]` buys and upgrades `pserv-0` through `pserv-24` once you own all 5 port openers.
+- `batch/batch.js [target] [hackFraction]` runs timed HWGW batches (`batch/h.js`, `batch/w.js`, `batch/g.js`).
+- `share.js` fills free RAM with `ns.share()` threads for faction rep.
+- `xp.js [target]` fills free RAM with `ns.weaken()` threads for Hacking XP.
+- `darknet/DarkServer.js`, `darknet/Darkweb.js`, `darknet/setStasisLink.js` automate Darknet puzzle solving, caches, stasis links, and phishing.
+- `status.js [--all] [--text]`, `eta.js [target]`, `path.js [server]` print network status, payout ETAs, and `connect` / backdoor chains.
