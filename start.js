@@ -8,6 +8,7 @@
 // Usage: run start.js [target] [--targets=N] [--reset] [--no-share] [--no-xp] [--no-darknet]
 
 const BATCH_MIN_HOME_RAM = 64;
+const HOME_XP_RESERVE_GB = 64;
 
 /** @param {NS} ns */
 export async function main(ns) {
@@ -70,16 +71,26 @@ export async function main(ns) {
   }
 
   // Allocate dedicated share and XP cloud servers BEFORE batching so batchers cannot race for their RAM.
-  // < 1PB cloud RAM: 50% batch / 25% share / 25% XP.
-  // >= 1PB cloud RAM: 35% batch / 20% share / 45% XP (share has diminishing returns; XP scales linearly).
+  // < 1PB cloud RAM:   50% batch / 25% share / 25% XP.
+  // 1PB-4PB cloud RAM: 35% batch / 20% share / 45% XP (share has diminishing returns; XP scales linearly).
+  // >= 4PB cloud RAM:  2 batch / 20% share / rest XP (2 PB-class hosts easily cover 30+ batch targets).
+  let batchPservRam = 0;
   if (pservs.length >= 4) {
-    const pbScale = totalPservRam >= 1048576;
-    const batchRatio = pbScale ? 0.35 : 0.5;
-    const shareRatio = pbScale ? 0.2 : 0.25;
-    const shareStart = Math.ceil(pservs.length * batchRatio);
-    const xpStart = Math.ceil(pservs.length * (batchRatio + shareRatio));
+    let shareStart, xpStart;
+    if (totalPservRam >= 4194304) {
+      shareStart = 2;
+      xpStart = Math.min(pservs.length, shareStart + Math.ceil(pservs.length * 0.2));
+    } else if (totalPservRam >= 1048576) {
+      shareStart = Math.ceil(pservs.length * 0.35);
+      xpStart = Math.ceil(pservs.length * 0.55);
+    } else {
+      shareStart = Math.ceil(pservs.length * 0.5);
+      xpStart = Math.ceil(pservs.length * 0.75);
+    }
+    const batchPservs = pservs.slice(0, shareStart);
     const sharePservs = pservs.slice(shareStart, xpStart);
     const xpPservs = pservs.slice(xpStart);
+    batchPservRam = batchPservs.reduce((sum, h) => sum + ns.getServerMaxRam(h), 0);
 
     if (!skipShare && ns.fileExists("share.js", "home")) {
       const shareRam = ns.getScriptRam("share.js", "home");
@@ -151,10 +162,24 @@ export async function main(ns) {
     }
   }
 
-  // 5. If fewer than 4 purchased servers exist, run share.js on remaining home RAM
-  if (pservs.length < 4 && !skipShare && ns.fileExists("share.js", "home") && !ns.scriptRunning("share.js", "home")) {
-    ns.run("share.js");
-    ns.tprint("Started share.js on home.");
+  // 5. Fill remaining home RAM:
+  //    - < 4 cloud servers: run share.js on home for early faction rep.
+  //    - >= 4 cloud servers with cloud batch RAM >= home RAM: run xp.js on home (uses home's CPU cores)
+  //      while reserving 64GB headroom for controllers and utility scripts.
+  if (pservs.length < 4) {
+    if (!skipShare && ns.fileExists("share.js", "home") && !ns.scriptRunning("share.js", "home")) {
+      if (ns.run("share.js") !== 0) {
+        ns.tprint("Started share.js on home.");
+      }
+    }
+  } else if (!skipXp && batchPservRam >= homeRam && ns.fileExists("xp.js", "home") && !ns.scriptRunning("xp.js", "home")) {
+    const xpRam = ns.getScriptRam("xp.js", "home");
+    const free = ns.getServerMaxRam("home") - ns.getServerUsedRam("home") - HOME_XP_RESERVE_GB;
+    const threads = Math.floor(free / xpRam);
+    const xpTarget = ns.hasRootAccess("joesguns") ? "joesguns" : "n00dles";
+    if (threads >= 1 && ns.run("xp.js", threads, xpTarget, "--worker") !== 0) {
+      ns.tprint(`Started xp.js (${xpTarget}) on home (${ns.format.number(threads, 0)} threads).`);
+    }
   }
 }
 

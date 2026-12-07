@@ -39,7 +39,7 @@ flowchart TD
     RamCheck -->|No| Deploy["Run deploy.js and fill rooted hosts with EHT.js"]
     RamCheck -->|Yes| Buy["Start buyservers.js on home"]
     Buy --> CloudCheck{"4 or more pserv hosts?"}
-    CloudCheck -->|Yes| PoolSplit["Reserve share.js and xp.js pserv hosts: 50/25/25 under 1PB or 35/20/45 at 1PB+"]
+    CloudCheck -->|Yes| PoolSplit["Reserve share.js and xp.js pserv hosts: 50/25/25 under 1PB, 35/20/45 at 1PB+, or 2 batch / 20% share / rest XP at 4PB+"]
     PoolSplit --> Batch["Launch batch/batch.js for top 5 to 30 targets"]
     CloudCheck -->|No| Batch
     Batch --> DnetCheck{"DarkscapeNavigator.exe owned?"}
@@ -47,11 +47,12 @@ flowchart TD
     DnetCheck -->|No| HomeCheck{"Fewer than 4 pserv hosts?"}
     Darknet --> HomeCheck
     HomeCheck -->|Yes| HomeShare["Run share.js on home with 6GB reserved"]
+    HomeCheck -->|No, cloud batch RAM >= home RAM| HomeXp["Run xp.js on home with 64GB reserved"]
 ```
 
 `buyservers.js` prepares existing `pserv-*` servers right away by killing `EHT.js` and copying `batch/h.js`, `batch/w.js`, and `batch/g.js`. When run manually with `--eht`, it fills each server with `EHT.js` instead. It polls every 10 seconds without spending money until all 5 port openers exist on `home` so cloud upgrades never starve TOR purchases. It then polls every 5 seconds to purchase `pserv-0` through `pserv-24` at 8GB and sequentially double each host's RAM up to `ns.cloud.getRamLimit` or `2` raised to an optional exponent argument.
 
-Once 4 or more `pserv-*` servers exist, `start.js` allocates dedicated `share.js` and `xp.js` servers at full threads with `--worker` before launching `batch/batch.js` so batchers cannot race for their RAM. Under 1PB of total cloud RAM, `start.js` splits the fleet 50 percent for batching, 25 percent for `share.js`, and 25 percent for `xp.js`. At 1PB or more, it shifts to 35 percent for batching, 20 percent for `share.js`, and 45 percent for `xp.js` because `share.js` has logarithmic diminishing returns while `xp.js` scales linearly. When fewer than 4 `pserv-*` servers exist and `--no-share` is absent, `start.js` runs `share.js` on `home` after starting the other controllers. Both `share.js` and `xp.js` reserve 6GB on `home` and 0GB elsewhere, and use `spawnDelay: 0` when run manually.
+Once 4 or more `pserv-*` servers exist, `start.js` allocates dedicated `share.js` and `xp.js` servers at full threads with `--worker` before launching `batch/batch.js` so batchers cannot race for their RAM. Under 1PB of total cloud RAM, `start.js` splits the fleet 50 percent for batching, 25 percent for `share.js`, and 25 percent for `xp.js`. At 1PB to 4PB, it shifts to 35 percent for batching, 20 percent for `share.js`, and 45 percent for `xp.js` because `share.js` has logarithmic diminishing returns while `xp.js` scales linearly. At 4PB or more, it caps batching at 2 cloud servers (`pserv-0` and `pserv-1`), keeps 20 percent on `share.js`, and puts the remaining fleet on `xp.js`. When fewer than 4 `pserv-*` servers exist and `--no-share` is absent, `start.js` runs `share.js` on `home` after starting the other controllers. When 4 or more `pserv-*` servers exist, the batching cloud slice has at least as much RAM as `home`, and `--no-xp` is absent, `start.js` fills `home`'s remaining RAM (reserving 64GB) with `xp.js --worker` so `home`'s CPU cores farm Hacking XP without starving early-game batchers. Both `share.js` and `xp.js` reserve 6GB on `home` and 0GB elsewhere, and use `spawnDelay: 0` when run manually.
 
 ### HWGW batching staggers worker waves across all rooted RAM
 
