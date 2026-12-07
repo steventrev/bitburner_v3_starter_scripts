@@ -28,7 +28,7 @@ Re-run `run pull.js` anytime to update, or `run pull.js --clean` to wipe old `.j
 | Target a specific server | `run start.js n00dles` |
 | Rebalance targets, share, and XP after leveling up | `run start.js --reset` |
 | Skip a side task (`--no-share`, `--no-xp`, `--no-darknet`) | `run start.js --no-darknet` |
-| Check player stats, RAM, workloads, and backdoors | `run status.js` |
+| Check player stats, RAM, workloads, and alerts (JSON; add `--text` for readable) | `run status.js` |
 | Check time until payouts start | `run eta.js <target>` |
 | Get `connect` / backdoor commands | `run path.js [server]` |
 
@@ -41,7 +41,7 @@ Re-run `run pull.js` anytime to update, or `run pull.js --clean` to wipe old `.j
 | Spare cash | Upgrade `home` RAM and CPU Cores at **Alpha Enterprises** (both persist permanently across resets). |
 | Darknet (v3) accessible | At `64GB+` `home` RAM, `run start.js` starts Darknet automatically (or run `darknet/DarkServer.js` and `darknet/Darkweb.js` manually). |
 | Hacking `50` + `$1m` | Travel to an Asian city to join an early reputation faction and grab its rep-boosting augmentations. |
-| Early hacking servers rooted | Use `run path.js <server>` to connect and `backdoor` faction servers (check `run status.js` for servers ready to backdoor). |
+| Early hacking servers rooted | Run `run path.js` to print copy/paste `connect ...; backdoor; home` commands for ready faction servers. |
 | Grinding faction rep | Focus on Hacking Contracts. Run `run share.js` early; at `64GB+` `home` RAM, `run start.js` runs `share.js` automatically. |
 | `64GB+` `home` RAM | Re-run `run start.js` to switch from `EHT.js` to `buyservers.js` + multi-target `batch/batch.js`. Buy `Formulas.exe` (`$5b`) when you can for exact batch math. |
 | Ready to prestige | Buy faction augs most-expensive-first (each multiplies remaining prices by `1.9x`), dump leftovers into **NeuroFlux Governor**, then **Install Augmentations**. |
