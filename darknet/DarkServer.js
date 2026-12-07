@@ -17,6 +17,10 @@ const ServerDatabase = {};
 
 /** @param {NS} ns */
 export async function main(ns) {
+  if (!ns.fileExists("DarkscapeNavigator.exe", "home")) {
+    ns.tprint("ERROR: DarkscapeNavigator.exe is required for DarkServer.js (buy it via TOR).");
+    return;
+  }
   ns.disableLog("ALL");
 
   if (ns.fileExists(DATA_FILE)) {

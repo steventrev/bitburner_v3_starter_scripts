@@ -11,6 +11,10 @@ const OUT_PORT = 2;
 
 /** @param {NS} ns */
 export async function main(ns) {
+  if (!ns.fileExists("DarkscapeNavigator.exe", "home")) {
+    ns.tprint("ERROR: DarkscapeNavigator.exe is required for Darkweb.js (buy it via TOR).");
+    return;
+  }
   const scriptName = ns.getScriptName();
   const scriptRam = ns.getScriptRam(scriptName);
   let loopCounter = 0;

@@ -27,6 +27,7 @@ export async function main(ns) {
     "DeepscanV2.exe",
     "ServerProfiler.exe",
     "Formulas.exe",
+    "DarkscapeNavigator.exe",
   ].filter((f) => ns.fileExists(f, "home"));
 
   const [curIncome, totalIncome] = ns.getTotalScriptIncome();

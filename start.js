@@ -85,10 +85,10 @@ export async function main(ns) {
     ns.tprint("ERROR: batch/batch.js not found on home.");
   }
 
-  // 4. Auto-start Darknet only if the TOR router has been purchased
+  // 4. Auto-start Darknet only if DarkscapeNavigator.exe (dnet API) is owned
   if (!skipDarknet) {
-    if (!ns.hasTorRouter()) {
-      ns.tprint("TOR router not owned: skipping Darknet scripts (buy TOR at Alpha Enterprises for $200k, then re-run start.js).");
+    if (!ns.fileExists("DarkscapeNavigator.exe", "home")) {
+      ns.tprint("DarkscapeNavigator.exe not owned: skipping Darknet scripts (buy via TOR, then re-run start.js).");
     } else {
       if (ns.fileExists("darknet/DarkServer.js", "home") && !ns.scriptRunning("darknet/DarkServer.js", "home")) {
         ns.run("darknet/DarkServer.js");
