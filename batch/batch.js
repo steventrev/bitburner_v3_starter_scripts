@@ -32,11 +32,21 @@ export async function main(ns) {
     }
   }
 
+  const copiedHosts = new Set(["home"]);
+
   // Ensure target is prepped (min security, max money)
-  await prepTarget(ns, target);
+  await prepTarget(ns, target, copiedHosts);
 
   // Main HWGW batch loop
   while (true) {
+    if (
+      ns.getServerSecurityLevel(target) > ns.getServerMinSecurityLevel(target) + 5 ||
+      ns.getServerMoneyAvailable(target) < ns.getServerMaxMoney(target) * 0.5
+    ) {
+      await prepTarget(ns, target, copiedHosts);
+      continue;
+    }
+
     const hosts = getRunnableHosts(ns);
     const batch = calculateBatch(ns, target, hackFraction);
     if (!batch) {
@@ -44,7 +54,7 @@ export async function main(ns) {
       continue;
     }
 
-    const launched = launchBatch(ns, hosts, target, batch);
+    const launched = launchBatch(ns, hosts, target, batch, copiedHosts);
     if (!launched) {
       // Wait for RAM to free up
       await ns.sleep(200);
@@ -55,7 +65,7 @@ export async function main(ns) {
   }
 }
 
-async function prepTarget(ns, target) {
+async function prepTarget(ns, target, copiedHosts) {
   while (
     ns.getServerSecurityLevel(target) > ns.getServerMinSecurityLevel(target) + 0.05 ||
     ns.getServerMoneyAvailable(target) < ns.getServerMaxMoney(target) * 0.99
@@ -65,7 +75,7 @@ async function prepTarget(ns, target) {
     const weakenThreads = Math.ceil(secDiff / 0.05);
 
     if (weakenThreads > 0) {
-      dispatchThreads(ns, hosts, "batch/w.js", weakenThreads, target, 0);
+      dispatchThreads(ns, hosts, "batch/w.js", weakenThreads, target, 0, copiedHosts);
       await ns.sleep(ns.getWeakenTime(target) + SPACER_MS);
       continue;
     }
@@ -80,8 +90,8 @@ async function prepTarget(ns, target) {
     const weakenTime = ns.getWeakenTime(target);
     const growDelay = Math.max(0, weakenTime - growTime - SPACER_MS);
 
-    dispatchThreads(ns, hosts, "batch/g.js", growThreads, target, growDelay);
-    dispatchThreads(ns, hosts, "batch/w.js", postGrowWeaken, target, 0);
+    dispatchThreads(ns, hosts, "batch/g.js", growThreads, target, growDelay, copiedHosts);
+    dispatchThreads(ns, hosts, "batch/w.js", postGrowWeaken, target, 0, copiedHosts);
     await ns.sleep(Math.max(weakenTime, growTime) + SPACER_MS * 2);
   }
 }
@@ -140,7 +150,7 @@ function calculateBatch(ns, target, hackFraction) {
   };
 }
 
-function launchBatch(ns, hosts, target, b) {
+function launchBatch(ns, hosts, target, b, copiedHosts) {
   const hRam = ns.getScriptRam("batch/h.js");
   const wRam = ns.getScriptRam("batch/w.js");
   const gRam = ns.getScriptRam("batch/g.js");
@@ -152,14 +162,14 @@ function launchBatch(ns, hosts, target, b) {
   const totalFreeRam = hosts.reduce((sum, h) => sum + h.freeRam, 0);
   if (totalFreeRam < totalRamNeeded) return false;
 
-  dispatchThreads(ns, hosts, "batch/h.js", b.hackThreads, target, b.hackDelay);
-  dispatchThreads(ns, hosts, "batch/w.js", b.weaken1Threads, target, b.weaken1Delay);
-  dispatchThreads(ns, hosts, "batch/g.js", b.growThreads, target, b.growDelay);
-  dispatchThreads(ns, hosts, "batch/w.js", b.weaken2Threads, target, b.weaken2Delay);
+  dispatchThreads(ns, hosts, "batch/h.js", b.hackThreads, target, b.hackDelay, copiedHosts);
+  dispatchThreads(ns, hosts, "batch/w.js", b.weaken1Threads, target, b.weaken1Delay, copiedHosts);
+  dispatchThreads(ns, hosts, "batch/g.js", b.growThreads, target, b.growDelay, copiedHosts);
+  dispatchThreads(ns, hosts, "batch/w.js", b.weaken2Threads, target, b.weaken2Delay, copiedHosts);
   return true;
 }
 
-function dispatchThreads(ns, hosts, script, threadsNeeded, target, delay) {
+function dispatchThreads(ns, hosts, script, threadsNeeded, target, delay, copiedHosts) {
   const scriptRam = ns.getScriptRam(script);
   let remaining = threadsNeeded;
 
@@ -169,8 +179,9 @@ function dispatchThreads(ns, hosts, script, threadsNeeded, target, delay) {
     if (canRun <= 0) continue;
 
     const t = Math.min(remaining, canRun);
-    if (host.name !== "home") {
+    if (!copiedHosts.has(host.name)) {
       ns.scp(WORKERS, host.name, "home");
+      copiedHosts.add(host.name);
     }
     const pid = ns.exec(script, host.name, t, target, delay, Math.random());
     if (pid !== 0) {

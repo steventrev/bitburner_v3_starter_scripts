@@ -68,7 +68,8 @@ export async function main(ns) {
 
   // Start HWGW batcher(s)
   if (ns.fileExists("batch/batch.js", "home")) {
-    const targets = explicitTarget ? [explicitTarget] : selectTopTargets(ns, allServers, maxTargets);
+    const cloudNames = new Set(pservs);
+    const targets = explicitTarget ? [explicitTarget] : selectTopTargets(ns, allServers, maxTargets, cloudNames);
     const started = [];
     for (const t of targets) {
       if (!ns.isRunning("batch/batch.js", "home", t)) {
@@ -178,12 +179,12 @@ function rootServers(ns, servers) {
   return newlyRooted;
 }
 
-function selectTopTargets(ns, servers, count) {
+function selectTopTargets(ns, servers, count, cloudNames) {
   const myHack = ns.getHackingLevel();
   const scored = [];
 
   for (const host of servers) {
-    if (host === "home" || host.startsWith("pserv-") || !ns.hasRootAccess(host)) continue;
+    if (host === "home" || cloudNames.has(host) || !ns.hasRootAccess(host)) continue;
     if (ns.getServerRequiredHackingLevel(host) > myHack / 2) continue;
     const maxMoney = ns.getServerMaxMoney(host);
     if (maxMoney <= 0) continue;

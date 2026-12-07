@@ -3,34 +3,44 @@
  * https://github.com/steventrev/bitburner_v3_starter_scripts
  */
 
-// Prints a compact snapshot of player state, active workloads, top targets, and
-// actionable faction backdoors. Pass --all to include every server.
-// Usage: run status.js [--all]
+// Prints a compact JSON snapshot of player state, services, workloads, alerts, and top targets.
+// Pass --all for per-target batch breakdown and every server; pass --text for human-readable output.
+// Usage: run status.js [--all] [--text]
 
 const FACTION_BACKDOORS = ["CSEC", "avmnite-02h", "I.I.I.I", "run4theh111z", "w0r1d_d43m0n"];
+const PORT_OPENERS = ["BruteSSH.exe", "FTPCrack.exe", "relaySMTP.exe", "HTTPWorm.exe", "SQLInject.exe"];
+const ALL_EXES = [
+  ...PORT_OPENERS,
+  "AutoLink.exe",
+  "DeepscanV1.exe",
+  "DeepscanV2.exe",
+  "ServerProfiler.exe",
+  "Formulas.exe",
+  "DarkscapeNavigator.exe",
+];
+const BATCH_SCRIPTS = new Set(["batch/h.js", "batch/g.js", "batch/w.js", "batch/batch.js"]);
 
 /** @param {NS} ns */
 export async function main(ns) {
   const showAll = ns.args.includes("--all");
+  const asText = ns.args.includes("--text");
+  const selfScript = ns.getScriptName();
+
   const player = ns.getPlayer();
-  const homeMax = ns.getServerMaxRam("home");
-  const homeUsed = ns.getServerUsedRam("home");
+  const resetInfo = ns.getResetInfo();
+  const runMs = resetInfo.lastAugReset > 0 ? Math.max(0, Date.now() - resetInfo.lastAugReset) : 0;
+  const installedAugs =
+    resetInfo.ownedAugs instanceof Map
+      ? resetInfo.ownedAugs.size
+      : Object.keys(resetInfo.ownedAugs || {}).length;
 
-  const exes = [
-    "BruteSSH.exe",
-    "FTPCrack.exe",
-    "relaySMTP.exe",
-    "HTTPWorm.exe",
-    "SQLInject.exe",
-    "AutoLink.exe",
-    "DeepscanV1.exe",
-    "DeepscanV2.exe",
-    "ServerProfiler.exe",
-    "Formulas.exe",
-    "DarkscapeNavigator.exe",
-  ].filter((f) => ns.fileExists(f, "home"));
+  const ownedExes = ALL_EXES.filter((f) => ns.fileExists(f, "home"));
+  const ownedOpeners = PORT_OPENERS.filter((f) => ownedExes.includes(f));
+  const missingOpeners = PORT_OPENERS.filter((f) => !ownedExes.includes(f));
+  const hasFormulas = ownedExes.includes("Formulas.exe");
+  const hasDarknet = ownedExes.includes("DarkscapeNavigator.exe");
 
-  const [curIncome, totalIncome] = ns.getTotalScriptIncome();
+  const [curIncome, avgIncome] = ns.getTotalScriptIncome();
   const expGain = ns.getTotalScriptExpGain();
   const sharePower = ns.getSharePower();
 
@@ -48,113 +58,384 @@ export async function main(ns) {
   }
 
   const cloudNames = new Set(ns.cloud.getServerNames());
+  const cloudLimit = ns.cloud.getServerLimit();
+  const serverMap = new Map();
+  const serverList = [];
+
   let cloudRam = 0;
   let publicTotal = 0;
   let publicRooted = 0;
-  let totalRootedRam = homeMax;
+  let totalRootedRam = 0;
+  let totalUsedRam = 0;
   let totalThreads = 0;
 
-  // Aggregate running scripts by "filename (target)"
-  const workloads = new Map();
+  // Workload & service aggregation
+  const otherWorkloads = new Map();
+  const batchByTarget = new Map();
+  const batchTotal = { threads: 0, h: 0, g: 0, w: 0, ctrl: 0, hosts: new Set() };
   const activeTargets = new Set();
-  const serverList = [];
+  const services = { buyservers: false, shareThreads: 0, xpThreads: 0, darknet: false };
 
   for (const host of visited) {
     const s = ns.getServer(host);
-    const hasRoot = ns.hasRootAccess(host);
+    const hasRoot = s.hasAdminRights;
     const isCloud = cloudNames.has(host);
+    serverMap.set(host, s);
 
-    if (host !== "home") {
+    if (host === "home") {
+      totalRootedRam += s.maxRam;
+      totalUsedRam += s.ramUsed;
+    } else {
       if (isCloud) {
         cloudRam += s.maxRam;
       } else {
         publicTotal++;
         if (hasRoot) publicRooted++;
       }
-      if (hasRoot) totalRootedRam += s.maxRam;
+      if (hasRoot) {
+        totalRootedRam += s.maxRam;
+        totalUsedRam += s.ramUsed;
+      }
+      serverList.push({ host, s, hasRoot, isCloud });
     }
 
     for (const p of ns.ps(host)) {
+      if (p.filename === selfScript && host === "home") continue;
       totalThreads += p.threads;
+
+      if (p.filename === "buyservers.js") services.buyservers = true;
+      else if (p.filename === "share.js") services.shareThreads += p.threads;
+      else if (p.filename === "xp.js") services.xpThreads += p.threads;
+      else if (p.filename === "darknet/DarkServer.js" || p.filename === "darknet/Darkweb.js") services.darknet = true;
+
       const targetArg = p.args[0] && !String(p.args[0]).startsWith("--") ? String(p.args[0]) : "";
-      const key = targetArg ? `${p.filename} (${targetArg})` : p.filename;
-      if (targetArg && ns.serverExists(targetArg)) activeTargets.add(targetArg);
+      if (targetArg && visited.has(targetArg) && targetArg !== "home") {
+        activeTargets.add(targetArg);
+      }
 
-      const entry = workloads.get(key) || { threads: 0, hosts: new Set() };
-      entry.threads += p.threads;
-      entry.hosts.add(host);
-      workloads.set(key, entry);
-    }
+      if (BATCH_SCRIPTS.has(p.filename)) {
+        const tKey = targetArg || "unknown";
+        const b = batchByTarget.get(tKey) || { threads: 0, h: 0, g: 0, w: 0, ctrl: 0, hosts: new Set() };
+        b.threads += p.threads;
+        b.hosts.add(host);
+        batchTotal.threads += p.threads;
+        batchTotal.hosts.add(host);
 
-    if (host !== "home") {
-      serverList.push({ host, s, hasRoot, isCloud });
+        if (p.filename === "batch/h.js") {
+          b.h += p.threads;
+          batchTotal.h += p.threads;
+        } else if (p.filename === "batch/g.js") {
+          b.g += p.threads;
+          batchTotal.g += p.threads;
+        } else if (p.filename === "batch/w.js") {
+          b.w += p.threads;
+          batchTotal.w += p.threads;
+        } else {
+          b.ctrl += p.threads;
+          batchTotal.ctrl += p.threads;
+        }
+        batchByTarget.set(tKey, b);
+      } else {
+        const key = targetArg ? `${p.filename} (${targetArg})` : p.filename;
+        const entry = otherWorkloads.get(key) || { threads: 0, hosts: new Set() };
+        entry.threads += p.threads;
+        entry.hosts.add(host);
+        otherWorkloads.set(key, entry);
+      }
     }
   }
 
-  // --- PLAYER ---
-  ns.tprint(`=== PLAYER (${new Date().toLocaleString()}) ===`);
-  ns.tprint(
-    `Hacking: ${player.skills.hacking} | Money: $${ns.format.number(player.money, 2)} | Income: $${ns.format.number(curIncome, 2)}/s (Total: $${ns.format.number(totalIncome, 2)}) | XP: ${ns.format.number(expGain, 2)}/s`
+  const home = serverMap.get("home");
+  const homePct = home.maxRam > 0 ? Math.round((home.ramUsed / home.maxRam) * 100) : 0;
+  const netPct = totalRootedRam > 0 ? Math.round((totalUsedRam / totalRootedRam) * 100) : 0;
+  const myHack = player.skills.hacking;
+
+  // --- ALERTS ---
+  const readyToRoot = serverList
+    .filter(({ s, hasRoot, isCloud }) => !isCloud && !hasRoot && s.numOpenPortsRequired <= ownedOpeners.length)
+    .map(({ host }) => host);
+
+  const pendingBackdoors = FACTION_BACKDOORS.filter((h) => {
+    const s = serverMap.get(h);
+    return s && !s.backdoorInstalled && s.hasAdminRights && s.requiredHackingSkill <= myHack;
+  });
+
+  const desyncedTargets = [...batchByTarget.keys()]
+    .map((host) => {
+      const s = serverMap.get(host);
+      if (!s) return null;
+      const delta = s.hackDifficulty - s.minDifficulty;
+      return delta > 5 ? { host, delta } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.delta - a.delta);
+
+  // --- TARGETS ---
+  const scoreTarget = (s) => s.moneyMax / s.minDifficulty;
+  const eligibleServers = serverList.filter(
+    ({ host, s, hasRoot, isCloud }) =>
+      !isCloud && hasRoot && s.moneyMax > 0 && (activeTargets.has(host) || s.requiredHackingSkill <= myHack / 2)
   );
+
+  const activeList = eligibleServers
+    .filter(({ host }) => activeTargets.has(host))
+    .sort((a, b) => scoreTarget(b.s) - scoreTarget(a.s));
+
+  const idleList = eligibleServers
+    .filter(({ host }) => !activeTargets.has(host))
+    .sort((a, b) => scoreTarget(b.s) - scoreTarget(a.s));
+
+  const topTargets = [...activeList, ...idleList].slice(0, 8);
+  const bestIdle = activeList.length >= 8 ? idleList.slice(0, 3) : [];
+  const shouldRebalance =
+    bestIdle.length > 0 &&
+    activeList.length > 0 &&
+    scoreTarget(bestIdle[0].s) > scoreTarget(activeList[activeList.length - 1].s);
+
+  const sortedBatchTargets = [...batchByTarget.entries()].sort((a, b) => b[1].threads - a[1].threads);
+  const sortedOtherWorkloads = [...otherWorkloads.entries()].sort((a, b) => b[1].threads - a[1].threads);
+
+  // --- JSON OUTPUT (DEFAULT) ---
+  if (!asText) {
+    const payload = {
+      timestamp: new Date().toISOString(),
+      run: {
+        bitNode: resetInfo.currentNode,
+        durationSec: Math.round(runMs / 1000),
+        installedAugs,
+      },
+      player: {
+        hacking: myHack,
+        money: Math.round(player.money),
+        incomePerSec: Math.round(curIncome),
+        avgIncomePerSec: Math.round(avgIncome),
+        expPerSec: Math.round(expGain),
+        skills: {
+          str: player.skills.strength,
+          def: player.skills.defense,
+          dex: player.skills.dexterity,
+          agi: player.skills.agility,
+          cha: player.skills.charisma,
+        },
+        sharePower: Number(sharePower.toFixed(2)),
+        factions: player.factions,
+      },
+      home: {
+        ramUsed: Number(home.ramUsed.toFixed(1)),
+        ramMax: home.maxRam,
+        ramPct: homePct,
+        cores: home.cpuCores,
+      },
+      exes: {
+        owned: ownedExes.length,
+        total: ALL_EXES.length,
+        openers: ownedOpeners.length,
+        missingOpeners,
+        formulas: hasFormulas,
+        darknet: hasDarknet,
+      },
+      network: {
+        cloudCount: cloudNames.size,
+        cloudLimit,
+        cloudRam,
+        publicRooted,
+        publicTotal,
+        ramUsed: Math.round(totalUsedRam),
+        ramTotal: Math.round(totalRootedRam),
+        ramPct: netPct,
+        totalThreads,
+      },
+      services,
+      workloads: {
+        batch:
+          batchTotal.threads > 0
+            ? {
+                targets: batchByTarget.size,
+                threads: batchTotal.threads,
+                h: batchTotal.h,
+                g: batchTotal.g,
+                w: batchTotal.w,
+                hosts: batchTotal.hosts.size,
+              }
+            : null,
+        other: sortedOtherWorkloads.map(([name, info]) => ({
+          name,
+          threads: info.threads,
+          hosts: info.hosts.size,
+        })),
+      },
+      alerts: {
+        readyToRoot,
+        pendingBackdoors,
+        desyncedTargets: desyncedTargets.map((d) => ({ host: d.host, secDelta: Number(d.delta.toFixed(1)) })),
+        rebalanceSuggested: shouldRebalance,
+      },
+      targets: {
+        activeCount: activeList.length,
+        top: topTargets.map(({ host, s }) => ({
+          host,
+          active: activeTargets.has(host),
+          reqHack: s.requiredHackingSkill,
+          money: Math.round(s.moneyAvailable),
+          moneyMax: Math.round(s.moneyMax),
+          moneyPct: s.moneyMax > 0 ? Math.round((s.moneyAvailable / s.moneyMax) * 100) : 0,
+          sec: Number(s.hackDifficulty.toFixed(1)),
+          minSec: s.minDifficulty,
+        })),
+        bestIdle: bestIdle.map(({ host, s }) => ({
+          host,
+          reqHack: s.requiredHackingSkill,
+          moneyMax: Math.round(s.moneyMax),
+        })),
+      },
+    };
+
+    if (showAll) {
+      payload.batchByTarget = sortedBatchTargets.map(([target, b]) => ({
+        target,
+        threads: b.threads,
+        g: b.g,
+        h: b.h,
+        w: b.w,
+        hosts: b.hosts.size,
+      }));
+      payload.allServers = serverList.map(({ host, s, hasRoot }) => ({
+        host,
+        root: hasRoot,
+        reqHack: s.requiredHackingSkill,
+        ports: s.numOpenPortsRequired,
+        ram: s.maxRam,
+        money: Math.round(s.moneyAvailable),
+        moneyMax: Math.round(s.moneyMax),
+        sec: Number(s.hackDifficulty.toFixed(1)),
+        minSec: s.minDifficulty,
+      }));
+    }
+
+    ns.tprint(`\n${JSON.stringify(payload, null, 2)}`);
+    return;
+  }
+
+  // --- PLAYER & NETWORK ---
+  const timestamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  ns.tprint(`=== PLAYER (${timestamp} | BN${resetInfo.currentNode} | ${fmtDuration(runMs)} | ${installedAugs} augs) ===`);
   ns.tprint(
-    `Stats: Str ${player.skills.strength} | Def ${player.skills.defense} | Dex ${player.skills.dexterity} | Agi ${player.skills.agility} | Cha ${player.skills.charisma} | Share: ${sharePower.toFixed(2)}x`
+    `Hacking: ${myHack} | Money: $${ns.format.number(player.money, 1)} | Income: $${ns.format.number(curIncome, 1)}/s (Avg: $${ns.format.number(avgIncome, 1)}/s) | XP: ${ns.format.number(expGain, 1)}/s`
   );
-  ns.tprint(`Home RAM: ${ns.format.ram(homeUsed)} / ${ns.format.ram(homeMax)} | EXEs (${exes.length}): ${exes.join(", ") || "none"}`);
+  const shareStr = sharePower === 1 ? "1x" : `${sharePower.toFixed(2)}x`;
+  ns.tprint(
+    `Stats: Str ${player.skills.strength} | Def ${player.skills.defense} | Dex ${player.skills.dexterity} | Agi ${player.skills.agility} | Cha ${player.skills.charisma} | Share: ${shareStr}`
+  );
+  const homeRamStr = `${ns.format.ram(home.ramUsed, home.ramUsed < 10 ? 1 : 0)} / ${ns.format.ram(home.maxRam, 0)} (${homePct}%, ${home.cpuCores}c)`;
+  const exeStr =
+    ownedExes.length === ALL_EXES.length
+      ? `${ownedExes.length}/${ALL_EXES.length} (all)`
+      : `${ownedExes.length}/${ALL_EXES.length} | Openers: ${ownedOpeners.length}/5${missingOpeners.length ? ` (need: ${missingOpeners.map(stripExe).join(", ")})` : ""} | Formulas:${hasFormulas ? "Y" : "N"} | Darknet:${hasDarknet ? "Y" : "N"}`;
+  ns.tprint(`Home: ${homeRamStr} | EXEs: ${exeStr}`);
   ns.tprint(`Factions: ${player.factions.join(", ") || "none"}`);
   ns.tprint(
-    `Network: ${cloudNames.size} cloud (${ns.format.ram(cloudRam, 0)}) | ${publicRooted}/${publicTotal} public rooted | ${ns.format.ram(totalRootedRam, 0)} total RAM | ${ns.format.number(totalThreads, 0)} threads`
+    `Network: ${cloudNames.size}/${cloudLimit} cloud (${ns.format.ram(cloudRam, 0)}) | ${publicRooted}/${publicTotal} public rooted | RAM: ${ns.format.ram(totalUsedRam, 0)} / ${ns.format.ram(totalRootedRam, 0)} (${netPct}%) | ${fmtThreads(ns, totalThreads)} threads`
+  );
+  ns.tprint(
+    `Services: buyservers(${services.buyservers ? "on" : "off"}) | share(${services.shareThreads ? fmtThreads(ns, services.shareThreads) : "off"}) | xp(${services.xpThreads ? fmtThreads(ns, services.xpThreads) : "off"}) | darknet(${services.darknet ? "on" : "off"})`
   );
 
   // --- WORKLOADS ---
   ns.tprint("=== ACTIVE WORKLOADS ===");
-  const sortedWorkloads = [...workloads.entries()].sort((a, b) => b[1].threads - a[1].threads);
-  if (sortedWorkloads.length === 0) {
+  if (batchTotal.threads === 0 && sortedOtherWorkloads.length === 0) {
     ns.tprint("none");
   } else {
-    for (const [key, info] of sortedWorkloads) {
-      ns.tprint(`${key}: ${ns.format.number(info.threads, 0)}t on ${info.hosts.size} host(s)`);
+    if (batchTotal.threads > 0) {
+      ns.tprint(
+        `batch/* (${batchByTarget.size} targets): ${fmtThreads(ns, batchTotal.threads)} [g:${fmtThreads(ns, batchTotal.g)} h:${fmtThreads(ns, batchTotal.h)} w:${fmtThreads(ns, batchTotal.w)}] on ${batchTotal.hosts.size} hosts`
+      );
+      if (showAll) {
+        for (const [target, b] of sortedBatchTargets) {
+          ns.tprint(
+            `  batch (${target}): ${fmtThreads(ns, b.threads)} [g:${fmtThreads(ns, b.g)} h:${fmtThreads(ns, b.h)} w:${fmtThreads(ns, b.w)}] on ${b.hosts.size} hosts`
+          );
+        }
+      }
+    }
+    for (const [key, info] of sortedOtherWorkloads) {
+      ns.tprint(`${key}: ${fmtThreads(ns, info.threads)} on ${info.hosts.size} host${info.hosts.size === 1 ? "" : "s"}`);
     }
   }
 
-  // --- FACTION BACKDOORS ---
-  const pendingBackdoors = FACTION_BACKDOORS.filter((h) => {
-    if (!ns.serverExists(h)) return false;
-    const s = ns.getServer(h);
-    return !s.backdoorInstalled && ns.hasRootAccess(h) && s.requiredHackingSkill <= player.skills.hacking;
-  });
-  if (pendingBackdoors.length > 0) {
-    ns.tprint(`=== READY TO BACKDOOR ===`);
-    ns.tprint(pendingBackdoors.join(", "));
+  // --- ALERTS ---
+  if (readyToRoot.length > 0 || pendingBackdoors.length > 0 || desyncedTargets.length > 0) {
+    ns.tprint("=== ALERTS ===");
+    if (readyToRoot.length > 0) {
+      const sample = readyToRoot.slice(0, 5).join(", ") + (readyToRoot.length > 5 ? ", ..." : "");
+      ns.tprint(`Ready to root (${readyToRoot.length}): ${sample} -> run start.js`);
+    }
+    if (pendingBackdoors.length > 0) {
+      ns.tprint(`Ready to backdoor: ${pendingBackdoors.join(", ")}`);
+    }
+    if (desyncedTargets.length > 0) {
+      const sample =
+        desyncedTargets
+          .slice(0, 5)
+          .map((d) => `${d.host} (+${Math.round(d.delta)})`)
+          .join(", ") + (desyncedTargets.length > 5 ? ", ..." : "");
+      ns.tprint(`Desynced/prepping (${desyncedTargets.length}, sec > min+5): ${sample}`);
+    }
   }
 
   // --- TARGETS ---
-  const myHack = player.skills.hacking;
-  const topTargets = serverList
-    .filter(({ host, s, hasRoot, isCloud }) => !isCloud && hasRoot && s.moneyMax > 0 && (activeTargets.has(host) || s.requiredHackingSkill <= myHack / 2))
-    .sort((a, b) => {
-      const aActive = activeTargets.has(a.host) ? 1 : 0;
-      const bActive = activeTargets.has(b.host) ? 1 : 0;
-      if (aActive !== bActive) return bActive - aActive;
-      return b.s.moneyMax / b.s.minDifficulty - a.s.moneyMax / a.s.minDifficulty;
-    })
-    .slice(0, 8);
-
-  ns.tprint("=== TOP / ACTIVE TARGETS ===");
+  const targetHeader =
+    activeList.length > topTargets.length
+      ? `=== TOP / ACTIVE TARGETS (${topTargets.length} of ${activeList.length} active) ===`
+      : "=== TOP / ACTIVE TARGETS ===";
+  ns.tprint(targetHeader);
   for (const { host, s } of topTargets) {
     const tag = activeTargets.has(host) ? "*" : " ";
+    const moneyPct = s.moneyMax > 0 ? Math.round((s.moneyAvailable / s.moneyMax) * 100) : 0;
+    const secDelta = s.hackDifficulty - s.minDifficulty;
+    const deltaStr = secDelta >= 0.5 ? ` (+${fmtSec(secDelta)})` : "";
     ns.tprint(
-      `${tag} ${host} | reqHack:${s.requiredHackingSkill} | money:$${ns.format.number(s.moneyAvailable, 2)}/$${ns.format.number(s.moneyMax, 2)} | sec:${s.hackDifficulty.toFixed(1)}/${s.minDifficulty.toFixed(1)}`
+      `${tag} ${host} | hack:${s.requiredHackingSkill} | $${ns.format.number(s.moneyAvailable, 1)}/$${ns.format.number(s.moneyMax, 1)} (${moneyPct}%) | sec:${fmtSec(s.hackDifficulty)}/${fmtSec(s.minDifficulty)}${deltaStr}`
     );
+  }
+  if (bestIdle.length > 0) {
+    const idleStr = bestIdle.map(({ host, s }) => `${host} ($${ns.format.number(s.moneyMax, 1)}, hack:${s.requiredHackingSkill})`).join(", ");
+    ns.tprint(`Best idle: ${idleStr}${shouldRebalance ? " -> run start.js --reset" : ""}`);
   }
 
   // --- OPTIONAL FULL LIST ---
   if (showAll) {
     ns.tprint("=== ALL SERVERS ===");
     for (const { host, s, hasRoot } of serverList) {
-      const procs = ns.ps(host).map((p) => `${p.filename}(${p.threads}t ${p.args.join(",")})`);
+      const procs = ns.ps(host).map((p) => `${p.filename}(${fmtThreads(ns, p.threads)}${p.args.length ? ` ${p.args.join(",")}` : ""})`);
       ns.tprint(
-        `${host} | root:${hasRoot ? "Y" : "N"} | reqHack:${s.requiredHackingSkill} | ports:${s.numOpenPortsRequired} | RAM:${ns.format.ram(s.maxRam, 0)} | money:$${ns.format.number(s.moneyAvailable, 2)}/$${ns.format.number(s.moneyMax, 2)} | sec:${s.hackDifficulty.toFixed(1)}/${s.minDifficulty.toFixed(1)}${procs.length ? ` | running: ${procs.join("; ")}` : ""}`
+        `${host} | root:${hasRoot ? "Y" : "N"} | hack:${s.requiredHackingSkill} | ports:${s.numOpenPortsRequired} | RAM:${ns.format.ram(s.maxRam, 0)} | $${ns.format.number(s.moneyAvailable, 1)}/$${ns.format.number(s.moneyMax, 1)} | sec:${fmtSec(s.hackDifficulty)}/${fmtSec(s.minDifficulty)}${procs.length ? ` | running: ${procs.join("; ")}` : ""}`
       );
     }
   }
+}
+
+function stripExe(name) {
+  return name.replace(/\.exe$/i, "");
+}
+
+function fmtThreads(ns, n) {
+  if (n < 1000) return String(Math.round(n));
+  const decimals = n >= 100e3 && n < 1e6 ? 0 : 1;
+  return ns.format.number(n, decimals);
+}
+
+function fmtSec(v) {
+  const rounded = Math.round(v * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+function fmtDuration(ms) {
+  const totalMin = Math.floor(ms / 60000);
+  if (totalMin < 1) return `${Math.floor(ms / 1000)}s`;
+  const days = Math.floor(totalMin / 1440);
+  const hours = Math.floor((totalMin % 1440) / 60);
+  const mins = totalMin % 60;
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${mins}m`;
+  return `${mins}m`;
 }

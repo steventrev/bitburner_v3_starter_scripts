@@ -43,8 +43,9 @@ export async function main(ns) {
   let ok = 0;
   let failed = 0;
 
+  const cacheBust = `?t=${Date.now()}`;
   for (const file of FILES) {
-    const success = await ns.wget(BASE_URL + file, file, "home");
+    const success = await ns.wget(BASE_URL + file + cacheBust, file, "home");
     if (success) {
       ok++;
     } else {

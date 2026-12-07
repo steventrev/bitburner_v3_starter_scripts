@@ -30,7 +30,7 @@ Re-run `run pull.js` anytime to update, or `run pull.js --clean` to wipe old `.j
 | Skip a side task (`--no-share`, `--no-xp`, `--no-darknet`) | `run start.js --no-darknet` |
 | Check player stats, RAM, workloads, and backdoors | `run status.js` |
 | Check time until payouts start | `run eta.js <target>` |
-| Get `connect` path to a server | `run path.js <server>` |
+| Get `connect` / backdoor commands | `run path.js [server]` |
 
 ## Progression
 
@@ -60,4 +60,4 @@ Re-run `run pull.js` anytime to update, or `run pull.js --clean` to wipe old `.j
 - `share.js` fills free RAM with `ns.share()` threads (`6GB` reserved on `home`).
 - `xp.js [target]` fills free RAM with `ns.weaken()` threads (default `joesguns`) for Hacking XP.
 - `darknet/DarkServer.js`, `darknet/Darkweb.js`, `darknet/setStasisLink.js` automate Darknet (`ns.dnet`) puzzle solving, caches, stasis links, and phishing.
-- `status.js [--all]`, `eta.js [target]`, `path.js <server>` print compact network status (or all servers with `--all`), payout ETAs, and server `connect` chains.
+- `status.js [--all] [--text]`, `eta.js [target]`, `path.js [server]` print compact network status as JSON (with `--all` for full server/batch breakdown or `--text` for human-readable output), payout ETAs, and server `connect` / ready faction backdoor commands.
