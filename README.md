@@ -33,20 +33,23 @@ Re-run `run pull.js` anytime to update, or `run pull.js --clean` to wipe old `.j
 
 ## Progression
 
+> [!NOTE]
+> Mild spoilers ahead: this table names early-to-late factions, backdoor servers, and BitNode 1 milestones.
+
 | Criteria | Action | Notes |
 | :--- | :--- | :--- |
 | Fresh start | Read the [getting started guide](https://github.com/bitburner-official/bitburner-src/blob/stable/src/Documentation/doc/en/help/getting_started.md) and run `run start.js n00dles` | Immediate early income. Switch to `run start.js` once hacking grows. |
 | `$200k` cash | Buy the TOR router at **Alpha Enterprises** (Sector-12), then `buy -l` and `buy <program>` | Re-run `run start.js` after each port opener (`BruteSSH.exe`, `FTPCrack.exe`, etc.). |
 | Spare cash | Upgrade `home` RAM at **Alpha Enterprises** | `home` RAM persists permanently across resets. |
+| Darknet (v3) accessible | Run `run start.js --darknet` | Starts `darknet/DarkServer.js` and `darknet/Darkweb.js` to probe Darknet servers, solve puzzles, and open `.cache` files. |
 | Hacking `50` + `$1m` | Travel to Chongqing, New Tokyo, or Ishima to join **Tian Di Hui** | Grab **Neuroreceptor Management Implant** (`75k` rep), **Social Negotiation Assistant** (`6.25k` rep), and **ADR-V1 Pheromone Gene** (`3.75k` rep) for faster rep gain. |
 | Rooted `CSEC`, `avmnite-02h`, `I.I.I.I` | Use `run path.js <server>`, connect, and run `backdoor` | Unlocks **CyberSec**, **NiteSec**, and **The Black Hand** hacking factions. |
 | Grinding faction rep | Focus on Hacking Contracts and run `run start.js --share` | `share.js` uses `home` + half of your `pserv-*` servers to multiply rep gain. |
+| `64GB+` `home` RAM | Re-run `run start.js` | Switches from `EHT.js` to `buyservers.js` + multi-target `batch/batch.js`. Buy `Formulas.exe` (`$5b`) later for exact batch math. |
 | Ready to reset | Buy faction augs most-expensive-first, spend leftovers on **NeuroFlux Governor**, then **Install Augmentations** | Prestige mechanic. Each aug multiplies remaining prices by `1.9x`. |
-| `64GB+` `home` RAM | Re-run `run start.js` | Switches from `EHT.js` to `buyservers.js` + multi-target `batch/batch.js`. Buy `Formulas.exe` (`$5b`) for exact batch math. |
 | `~462k` faction rep (`150` favor) | Install Augmentations to lock in `150` favor | Unlocks **Donate to Faction** on the next run so you can buy high-tier rep with cash. |
 | Hacking `500+` + `run4theh111z` | Backdoor `run4theh111z` to join **BitRunners** | Key late-game hacking augs (`125k`–`1m` rep, including **BitRunners Neurolink** and **DataJack**). |
 | `30` augs, `$100b`, Hacking `2500` | Join **Daedalus** and reach `2.5m` rep | Unlocks **The Red Pill** to complete BitNode 1 (backdoor `w0r1d_d43m0n`). |
-| Darknet (v3) unlocked | Run `run start.js --darknet` | Starts `darknet/DarkServer.js` and `darknet/Darkweb.js`. |
 
 ## Scripts
 
