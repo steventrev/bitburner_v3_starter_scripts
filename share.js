@@ -12,7 +12,7 @@ export async function main(ns) {
     const freeRam = ns.getServerMaxRam(host) - ns.getServerUsedRam(host) + scriptRam - reserve;
     const threads = Math.floor(freeRam / scriptRam);
     if (threads > 1) {
-      ns.spawn("share.js", threads, "--worker");
+      ns.spawn("share.js", { threads, spawnDelay: 0 }, "--worker");
       return;
     }
   }

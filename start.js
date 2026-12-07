@@ -66,6 +66,47 @@ export async function main(ns) {
     ns.tprint("Started buyservers.js");
   }
 
+  // Allocate dedicated share (25%) and XP (25%) cloud servers BEFORE batching so batchers cannot race for their RAM
+  if (pservs.length >= 4) {
+    const shareStart = Math.ceil(pservs.length * 0.5);
+    const xpStart = Math.ceil(pservs.length * 0.75);
+    const sharePservs = pservs.slice(shareStart, xpStart);
+    const xpPservs = pservs.slice(xpStart);
+
+    if (!skipShare && ns.fileExists("share.js", "home")) {
+      const shareRam = ns.getScriptRam("share.js", "home");
+      let sharedCount = 0;
+      for (const host of sharePservs) {
+        if (!ns.scriptRunning("share.js", host)) {
+          ns.scp("share.js", host, "home");
+          const free = ns.getServerMaxRam(host) - ns.getServerUsedRam(host);
+          const threads = Math.floor(free / shareRam);
+          if (threads >= 1 && ns.exec("share.js", host, threads, "--worker") !== 0) sharedCount++;
+        }
+      }
+      if (sharedCount > 0) {
+        ns.tprint(`Started share.js on ${sharedCount} purchased server(s) (${sharePservs[0]}..${sharePservs[sharePservs.length - 1]}).`);
+      }
+    }
+
+    if (!skipXp && ns.fileExists("xp.js", "home")) {
+      const xpRam = ns.getScriptRam("xp.js", "home");
+      const xpTarget = ns.hasRootAccess("joesguns") ? "joesguns" : "n00dles";
+      let xpCount = 0;
+      for (const host of xpPservs) {
+        if (!ns.scriptRunning("xp.js", host)) {
+          ns.scp("xp.js", host, "home");
+          const free = ns.getServerMaxRam(host) - ns.getServerUsedRam(host);
+          const threads = Math.floor(free / xpRam);
+          if (threads >= 1 && ns.exec("xp.js", host, threads, xpTarget, "--worker") !== 0) xpCount++;
+        }
+      }
+      if (xpCount > 0) {
+        ns.tprint(`Started xp.js (${xpTarget}) on ${xpCount} purchased server(s) (${xpPservs[0]}..${xpPservs[xpPservs.length - 1]}).`);
+      }
+    }
+  }
+
   // Start HWGW batcher(s)
   if (ns.fileExists("batch/batch.js", "home")) {
     const cloudNames = new Set(pservs);
@@ -102,40 +143,8 @@ export async function main(ns) {
     }
   }
 
-  // 5. Auto-allocate purchased servers: 50% batching, 25% share, 25% XP
-  if (pservs.length >= 4) {
-    const shareStart = Math.ceil(pservs.length * 0.5);
-    const xpStart = Math.ceil(pservs.length * 0.75);
-    const sharePservs = pservs.slice(shareStart, xpStart);
-    const xpPservs = pservs.slice(xpStart);
-
-    if (!skipShare && ns.fileExists("share.js", "home")) {
-      let sharedCount = 0;
-      for (const host of sharePservs) {
-        if (!ns.scriptRunning("share.js", host)) {
-          ns.scp("share.js", host, "home");
-          if (ns.exec("share.js", host) !== 0) sharedCount++;
-        }
-      }
-      if (sharedCount > 0) {
-        ns.tprint(`Started share.js on ${sharedCount} purchased server(s) (${sharePservs[0]}..${sharePservs[sharePservs.length - 1]}).`);
-      }
-    }
-
-    if (!skipXp && ns.fileExists("xp.js", "home")) {
-      const xpTarget = ns.hasRootAccess("joesguns") ? "joesguns" : "n00dles";
-      let xpCount = 0;
-      for (const host of xpPservs) {
-        if (!ns.scriptRunning("xp.js", host)) {
-          ns.scp("xp.js", host, "home");
-          if (ns.exec("xp.js", host, 1, xpTarget) !== 0) xpCount++;
-        }
-      }
-      if (xpCount > 0) {
-        ns.tprint(`Started xp.js (${xpTarget}) on ${xpCount} purchased server(s) (${xpPservs[0]}..${xpPservs[xpPservs.length - 1]}).`);
-      }
-    }
-  } else if (!skipShare && ns.fileExists("share.js", "home") && !ns.scriptRunning("share.js", "home")) {
+  // 5. If fewer than 4 purchased servers exist, run share.js on remaining home RAM
+  if (pservs.length < 4 && !skipShare && ns.fileExists("share.js", "home") && !ns.scriptRunning("share.js", "home")) {
     ns.run("share.js");
     ns.tprint("Started share.js on home.");
   }
