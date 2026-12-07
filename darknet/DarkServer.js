@@ -26,6 +26,11 @@ export async function main(ns) {
   if (ns.fileExists(DATA_FILE)) {
     try {
       const loadedData = JSON.parse(ns.read(DATA_FILE));
+      for (const entry of Object.values(loadedData)) {
+        if (entry.password === "" && entry.details?.modelId !== "ZeroLogon") {
+          entry.password = null;
+        }
+      }
       Object.assign(ServerDatabase, loadedData);
       ns.tprint(`✔ Loaded ${Object.keys(loadedData).length} server(s) from ${DATA_FILE}.`);
     } catch (error) {
@@ -70,7 +75,7 @@ function handleServerDetails(ns, data) {
       data.details.passwordFormat !== existing.details.passwordFormat
     ) {
       ns.print(`New details for ${data.hostname} detected. Clearing old password.`);
-      existing.password = "";
+      existing.password = null;
     }
     existing.details = data.details;
     existing.timestamp = Date.now();
@@ -79,7 +84,7 @@ function handleServerDetails(ns, data) {
     ServerDatabase[data.hostname] = {
       timestamp: Date.now(),
       details: data.details,
-      password: "",
+      password: null,
       free: ns.getServerMaxRam(data.hostname),
     };
   }
@@ -102,7 +107,7 @@ function handleSavePassword(data) {
 function printServerStats(ns) {
   const servers = Object.values(ServerDatabase);
   const totalServers = servers.length;
-  const totalWithPassword = servers.filter((s) => s.password && s.password.trim() !== "").length;
+  const totalWithPassword = servers.filter((s) => s.password !== null && s.password !== undefined).length;
 
   ns.print("----------------------------------");
   ns.print(`Servers (total/withPW): ${totalServers}/${totalWithPassword}`);
@@ -114,7 +119,7 @@ function printServerStats(ns) {
       groups[modelId] = { total: 0, withPassword: 0 };
     }
     groups[modelId].total++;
-    if (server.password && server.password.trim() !== "") {
+    if (server.password !== null && server.password !== undefined) {
       groups[modelId].withPassword++;
     }
   }
@@ -145,9 +150,12 @@ async function freeShallowStasisLinks(ns) {
   for (const hostname of linkServerList) {
     if (hostname === deepestServer) continue;
     const details = ns.dnet.getServerDetails(hostname);
-    if (details.depth > 24) continue;
+    if (!details.isOnline || details.depth > 24) continue;
 
-    const result = ns.dnet.connectToSession(hostname, ServerDatabase[hostname]?.password ?? "");
+    const cached = ServerDatabase[hostname]?.password;
+    if (cached === null || cached === undefined) continue;
+
+    const result = ns.dnet.connectToSession(hostname, cached);
     if (result.success && ns.fileExists("darknet/setStasisLink.js")) {
       ns.exec("darknet/setStasisLink.js", hostname, { preventDuplicates: true }, "0");
     }

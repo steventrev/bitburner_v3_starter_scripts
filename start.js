@@ -26,10 +26,10 @@ export async function main(ns) {
   const rootedCount = allServers.filter((h) => h !== "home" && ns.hasRootAccess(h)).length;
   ns.tprint(`Rooted ${newlyRooted} new server(s) (${rootedCount} total rooted).`);
 
-  // 2. Optional clean reset of hacking, batch, share, and XP scripts
+  // 2. Optional clean reset of hacking, batch, share, XP, and Darknet scripts
   if (doReset) {
     stopManagedScripts(ns, allServers);
-    ns.tprint("Stopped existing hacking, batch, share, and XP scripts across the network.");
+    ns.tprint("Stopped existing hacking, batch, share, XP, and Darknet scripts across the network.");
   }
 
   // 3. Choose EHT (early game) vs full auto-suite (64GB+ home RAM)
@@ -197,7 +197,17 @@ function selectTopTargets(ns, servers, count, cloudNames) {
 }
 
 function stopManagedScripts(ns, servers) {
-  const toKill = ["EHT.js", "batch/batch.js", "batch/h.js", "batch/w.js", "batch/g.js", "share.js", "xp.js"];
+  const toKill = [
+    "EHT.js",
+    "batch/batch.js",
+    "batch/h.js",
+    "batch/w.js",
+    "batch/g.js",
+    "share.js",
+    "xp.js",
+    "darknet/DarkServer.js",
+    "darknet/Darkweb.js",
+  ];
   for (const host of servers) {
     if (!ns.hasRootAccess(host)) continue;
     for (const script of toKill) {
