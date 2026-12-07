@@ -182,7 +182,7 @@ function savePassword(ns, hostname, password) {
 // --- Auth & Heartbleed Helpers ---
 
 async function tryAuth(ns, hostname, password, maxRetries = 5) {
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
+  for (let retry = 0; retry < maxRetries; retry++) {
     const res = await ns.dnet.authenticate(hostname, password);
     if (res.code === 408) {
       // RequestTimeOut due to Darknet instability; retry
