@@ -58,11 +58,11 @@ export async function main(ns) {
   };
   const hasJobs = Object.keys(player.jobs || {}).length > 0;
   const hasTor = ns.hasTorRouter();
-  const stockTier = ns.stock.has4SDataTIXAPI()
+  const stockTier = ns.stock.has4SDataTixApi()
     ? "4S-TIX"
-    : ns.stock.hasTIXAPIAccess()
+    : ns.stock.hasTixApiAccess()
       ? "TIX"
-      : ns.stock.hasWSEAccount()
+      : ns.stock.hasWseAccount()
         ? "WSE"
         : "none";
 
