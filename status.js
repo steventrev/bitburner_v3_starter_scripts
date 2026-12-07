@@ -70,9 +70,10 @@ export async function main(ns) {
       totalThreads += p.threads;
       return `${p.filename}(${p.threads}t ${p.args.join(",")})`;
     });
-    if (s.hasAdminAccess) totalRam += s.maxRam;
+    const hasRoot = ns.hasRootAccess(host);
+    if (hasRoot) totalRam += s.maxRam;
     ns.tprint(
-      `${host} | root:${s.hasAdminAccess ? "Y" : "N"} | reqHack:${s.requiredHackingSkill} | ports:${s.numOpenPortsRequired} | RAM:${ns.format.ram(s.maxRam, 0)} | money:$${ns.format.number(s.moneyAvailable, 2)}/$${ns.format.number(s.moneyMax, 2)} | sec:${s.hackDifficulty.toFixed(1)}/${s.minDifficulty.toFixed(1)}${procs.length ? ` | running: ${procs.join("; ")}` : ""}`
+      `${host} | root:${hasRoot ? "Y" : "N"} | reqHack:${s.requiredHackingSkill} | ports:${s.numOpenPortsRequired} | RAM:${ns.format.ram(s.maxRam, 0)} | money:$${ns.format.number(s.moneyAvailable, 2)}/$${ns.format.number(s.moneyMax, 2)} | sec:${s.hackDifficulty.toFixed(1)}/${s.minDifficulty.toFixed(1)}${procs.length ? ` | running: ${procs.join("; ")}` : ""}`
     );
   }
   ns.tprint(`=== SUMMARY: ${totalThreads} active threads | ${ns.format.ram(totalRam, 0)} rooted network RAM ===`);
