@@ -7,11 +7,13 @@
 // Auto-scales from EHT (< 64GB home RAM) to full batch + buyservers + share + XP + Darknet (64GB+).
 // Usage: run start.js [target] [--targets=N] [--reset] [--no-share] [--no-xp] [--no-darknet]
 
+const VERSION = "1.0.0";
 const BATCH_MIN_HOME_RAM = 64;
 const HOME_XP_RESERVE_GB = 64;
 
 /** @param {NS} ns */
 export async function main(ns) {
+  ns.tprint(`bitburner_v3_starter_scripts v${VERSION}`);
   const flags = ns.args.filter((a) => String(a).startsWith("--")).map(String);
   const positional = ns.args.filter((a) => !String(a).startsWith("--"));
   const explicitTarget = positional[0] || null;

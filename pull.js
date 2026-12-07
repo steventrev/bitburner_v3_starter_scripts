@@ -7,6 +7,7 @@
 // First-time install in Bitburner terminal:
 //   wget https://raw.githubusercontent.com/steventrev/bitburner_v3_starter_scripts/main/pull.js pull.js; run pull.js
 
+const VERSION = "1.0.0";
 const BASE_URL = "https://raw.githubusercontent.com/steventrev/bitburner_v3_starter_scripts/main/";
 
 const FILES = [
@@ -54,5 +55,5 @@ export async function main(ns) {
     }
   }
 
-  ns.tprint(`Done! Downloaded ${ok}/${FILES.length} scripts${failed > 0 ? ` (${failed} failed)` : ""}. Run 'run start.js' to begin.`);
+  ns.tprint(`Done! Downloaded ${ok}/${FILES.length} scripts (v${VERSION})${failed > 0 ? ` (${failed} failed)` : ""}. Run 'run start.js' to begin.`);
 }

@@ -7,6 +7,7 @@
 // Pass --all for per-target batch breakdown and every server; pass --text for human-readable output.
 // Usage: run status.js [--all] [--text]
 
+const VERSION = "1.0.0";
 const FACTION_BACKDOORS = ["CSEC", "avmnite-02h", "I.I.I.I", "run4theh111z", "w0r1d_d43m0n"];
 const PORT_OPENERS = ["BruteSSH.exe", "FTPCrack.exe", "relaySMTP.exe", "HTTPWorm.exe", "SQLInject.exe"];
 const ALL_EXES = [
@@ -218,6 +219,7 @@ export async function main(ns) {
 
     const payload = {
       run: {
+        ver: VERSION,
         ts: new Date().toISOString().slice(0, 19) + "Z",
         bn: resetInfo.currentNode,
         dur: fmtDuration(runMs),
@@ -308,7 +310,7 @@ export async function main(ns) {
 
   // --- PLAYER & NETWORK ---
   const timestamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  ns.tprint(`=== PLAYER (${timestamp} | BN${resetInfo.currentNode} | ${fmtDuration(runMs)} | ${installedAugs} augs) ===`);
+  ns.tprint(`=== PLAYER (v${VERSION} | ${timestamp} | BN${resetInfo.currentNode} | ${fmtDuration(runMs)} | ${installedAugs} augs) ===`);
   ns.tprint(
     `Hacking: ${myHack} | Money: $${ns.format.number(player.money, 1)} | Income: $${ns.format.number(curIncome, 1)}/s (Avg: $${ns.format.number(avgIncome, 1)}/s) | XP: ${ns.format.number(expGain, 1)}/s`
   );
