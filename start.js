@@ -216,4 +216,22 @@ function stopManagedScripts(ns, servers) {
       }
     }
   }
+
+  // Also kill old Darkweb.js copies on any known Darknet servers recorded in DarkServer.txt
+  if (ns.fileExists("DarkServer.txt", "home")) {
+    try {
+      const db = JSON.parse(ns.read("DarkServer.txt"));
+      for (const host of Object.keys(db)) {
+        try {
+          if (ns.scriptRunning("darknet/Darkweb.js", host)) {
+            ns.scriptKill("darknet/Darkweb.js", host);
+          }
+        } catch {
+          // Server may have gone offline
+        }
+      }
+    } catch {
+      // Ignore malformed DarkServer.txt
+    }
+  }
 }

@@ -90,8 +90,8 @@ export async function main(ns) {
     loopCounter++;
 
     const thisHostname = ns.getHostname();
-    const thisDetails = ns.dnet.getServerDetails(thisHostname);
-    if (thisDetails.isOnline) {
+    if (ns.dnet.isDarknetServer(thisHostname)) {
+      const thisDetails = ns.dnet.getServerDetails(thisHostname);
       // Free blocked RAM
       if (ns.dnet.getBlockedRam(thisHostname) > 0) {
         await ns.dnet.memoryReallocation(thisHostname);
@@ -1096,6 +1096,7 @@ async function solvePacketSniffer(ns, hostname, details) {
       if (m1 && m1[1].length === len) {
         const res = await tryAuth(ns, hostname, m1[1]);
         if (res.success) return m1[1];
+        if (isFatalAuthCode(res.code)) return null;
       }
       const prefix = `${hostname}:`;
       const idx = raw.indexOf(prefix);
@@ -1104,6 +1105,7 @@ async function solvePacketSniffer(ns, hostname, details) {
         if (cand.length === len) {
           const res = await tryAuth(ns, hostname, cand);
           if (res.success) return cand;
+          if (isFatalAuthCode(res.code)) return null;
         }
       }
     }
@@ -1119,6 +1121,7 @@ async function solvePacketSniffer(ns, hostname, details) {
       if (cand.length === len) {
         const res = await tryAuth(ns, hostname, cand);
         if (res.success) return cand;
+        if (isFatalAuthCode(res.code)) return null;
       }
     }
 
