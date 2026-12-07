@@ -47,11 +47,14 @@ export async function main(ns) {
     return;
   }
 
+  const totalPservRam = pservs.reduce((sum, h) => sum + ns.getServerMaxRam(h), 0);
   const targetsFlag = flags.find((f) => f.startsWith("--targets="));
-  const defaultTargets = pservs.length >= 4 ? 10 : 5;
+  const defaultTargets = selectTargetCount(pservs.length, totalPservRam);
   const maxTargets = targetsFlag ? Math.max(1, Number(targetsFlag.split("=")[1]) || defaultTargets) : defaultTargets;
 
-  ns.tprint(`Home RAM is ${ns.format.ram(homeRam, 0)} -> starting full auto-suite.`);
+  ns.tprint(
+    `Home RAM is ${ns.format.ram(homeRam, 0)} | Cloud: ${pservs.length} (${ns.format.ram(totalPservRam, 0)}) -> starting full auto-suite (up to ${maxTargets} targets).`,
+  );
 
   // Clear any leftover EHT.js across the network
   for (const host of allServers) {
@@ -66,10 +69,15 @@ export async function main(ns) {
     ns.tprint("Started buyservers.js");
   }
 
-  // Allocate dedicated share (25%) and XP (25%) cloud servers BEFORE batching so batchers cannot race for their RAM
+  // Allocate dedicated share and XP cloud servers BEFORE batching so batchers cannot race for their RAM.
+  // < 1PB cloud RAM: 50% batch / 25% share / 25% XP.
+  // >= 1PB cloud RAM: 35% batch / 20% share / 45% XP (share has diminishing returns; XP scales linearly).
   if (pservs.length >= 4) {
-    const shareStart = Math.ceil(pservs.length * 0.5);
-    const xpStart = Math.ceil(pservs.length * 0.75);
+    const pbScale = totalPservRam >= 1048576;
+    const batchRatio = pbScale ? 0.35 : 0.5;
+    const shareRatio = pbScale ? 0.2 : 0.25;
+    const shareStart = Math.ceil(pservs.length * batchRatio);
+    const xpStart = Math.ceil(pservs.length * (batchRatio + shareRatio));
     const sharePservs = pservs.slice(shareStart, xpStart);
     const xpPservs = pservs.slice(xpStart);
 
@@ -186,6 +194,15 @@ function rootServers(ns, servers) {
     newlyRooted++;
   }
   return newlyRooted;
+}
+
+function selectTargetCount(pservCount, totalPservRamGb) {
+  if (pservCount < 4) return 5;
+  if (totalPservRamGb >= 8388608) return 30; // >= 8PB
+  if (totalPservRamGb >= 1048576) return 25; // >= 1PB
+  if (totalPservRamGb >= 65536) return 20;   // >= 64TB
+  if (totalPservRamGb >= 1024) return 15;    // >= 1TB
+  return 10;
 }
 
 function selectTopTargets(ns, servers, count, cloudNames) {

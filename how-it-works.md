@@ -27,7 +27,7 @@ After rooting, `start.js` branches on `BATCH_MIN_HOME_RAM`, which is 64GB. Both 
 
 If `home` max RAM is below 64GB, `start.js` runs one thread of `deploy.js` without `--home` and exits. `deploy.js` scans and roots servers, kills running `EHT.js` processes, and fills every rooted public host with `EHT.js` against the top target (using a hacking-level floor of 1 and falling back to `n00dles` if none qualify). Each `EHT.js` worker costs 2.40GB and runs an infinite loop that weakens above `minSecurity + 5`, grows below 75 percent of `maxMoney`, and hacks otherwise.
 
-When `home` max RAM is 64GB or more, `start.js` kills leftover `EHT.js` threads everywhere and launches the full suite. It starts `buyservers.js` on `home` and starts one `batch/batch.js` process per target. By default, `selectTopTargets` chooses up to 5 targets, or up to 10 targets once you own 4 or more `pserv-*` cloud servers. You can override that count with `--targets=N` or specify one explicit positional target.
+When `home` max RAM is 64GB or more, `start.js` kills leftover `EHT.js` threads everywhere and launches the full suite. It starts `buyservers.js` on `home` and starts one `batch/batch.js` process per target. By default, `selectTargetCount` picks 5 targets with fewer than 4 `pserv-*` servers, and scales from 10 to 30 targets as total cloud RAM grows (10 under 1TB, 15 at 1TB, 20 at 64TB, 25 at 1PB, and 30 at 8PB or more). You can override that count with `--targets=N` or specify one explicit positional target.
 
 ```mermaid
 flowchart TD
@@ -38,18 +38,18 @@ flowchart TD
     Kill --> RamCheck
     RamCheck -->|No| Deploy["Run deploy.js and fill rooted hosts with EHT.js"]
     RamCheck -->|Yes| Buy["Start buyservers.js on home"]
-    Buy --> Batch["Launch batch/batch.js for top 5 or 10 targets"]
+    Buy --> Batch["Launch batch/batch.js for top 5 to 30 targets"]
     Batch --> DnetCheck{"DarkscapeNavigator.exe owned?"}
     DnetCheck -->|Yes| Darknet["Start darknet/DarkServer.js and darknet/Darkweb.js"]
     DnetCheck -->|No| CloudCheck{"4 or more pserv hosts?"}
     Darknet --> CloudCheck
     CloudCheck -->|No| HomeShare["Run share.js on home with 6GB reserved"]
-    CloudCheck -->|Yes| PoolSplit["Split pserv fleet: 50 percent batching, 25 percent share.js, 25 percent xp.js"]
+    CloudCheck -->|Yes| PoolSplit["Split pserv fleet by cloud RAM: 50/25/25 under 1PB or 35/20/45 at 1PB+"]
 ```
 
 `buyservers.js` prepares existing `pserv-*` servers right away by killing `EHT.js` and copying `batch/h.js`, `batch/w.js`, and `batch/g.js`. When run manually with `--eht`, it fills each server with `EHT.js` instead. It polls every 10 seconds without spending money until all 5 port openers exist on `home` so cloud upgrades never starve TOR purchases. It then polls every 5 seconds to purchase `pserv-0` through `pserv-24` at 8GB and sequentially double each host's RAM up to `ns.cloud.getRamLimit` or `2` raised to an optional exponent argument.
 
-If `--no-darknet` is absent and `DarkscapeNavigator.exe` exists on `home`, `start.js` launches `darknet/DarkServer.js` and `darknet/Darkweb.js` on `home`. It then assigns `share.js` and `xp.js`. When fewer than 4 `pserv-*` servers exist and `--no-share` is absent, `start.js` starts `share.js` on `home`. Once 4 or more `pserv-*` servers exist, `start.js` keeps the first 50 percent free for batching, runs `share.js` on the next 25 percent, and runs `xp.js` on the last 25 percent against `joesguns` if rooted or `n00dles` otherwise. Both `share.js` and `xp.js` reserve 6GB on `home` and 0GB elsewhere, then call `ns.spawn` with `--worker` to expand to all remaining host RAM.
+Once 4 or more `pserv-*` servers exist, `start.js` allocates dedicated `share.js` and `xp.js` servers at full threads with `--worker` before launching `batch/batch.js` so batchers cannot race for their RAM. Under 1PB of total cloud RAM, `start.js` splits the fleet 50 percent for batching, 25 percent for `share.js`, and 25 percent for `xp.js`. At 1PB or more, it shifts to 35 percent for batching, 20 percent for `share.js`, and 45 percent for `xp.js` because `share.js` has logarithmic diminishing returns while `xp.js` scales linearly. When fewer than 4 `pserv-*` servers exist and `--no-share` is absent, `start.js` runs `share.js` on `home` after starting the other controllers. Both `share.js` and `xp.js` reserve 6GB on `home` and 0GB elsewhere, and use `spawnDelay: 0` when run manually.
 
 ### HWGW batching staggers worker waves across all rooted RAM
 
