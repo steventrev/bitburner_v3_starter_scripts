@@ -9,6 +9,7 @@
 // Usage: run buyservers.js [maxRamExponent]
 
 const BATCH_WORKERS = ["batch/h.js", "batch/w.js", "batch/g.js"];
+const PORT_OPENERS = ["BruteSSH.exe", "FTPCrack.exe", "relaySMTP.exe", "HTTPWorm.exe", "SQLInject.exe"];
 
 /** @param {NS} ns */
 export async function main(ns) {
@@ -29,6 +30,14 @@ export async function main(ns) {
   }
 
   while (true) {
+    // Wait until all 5 port openers are owned so cash isn't drained before unlocking the network
+    const ownedOpeners = PORT_OPENERS.filter((exe) => ns.fileExists(exe, "home")).length;
+    if (ownedOpeners < PORT_OPENERS.length) {
+      ns.print(`Waiting for all 5 port openers (${ownedOpeners}/5 owned — run 'buy -a' in terminal)...`);
+      await ns.sleep(10000);
+      continue;
+    }
+
     let allMaxed = true;
     const servers = ns.cloud.getServerNames();
 

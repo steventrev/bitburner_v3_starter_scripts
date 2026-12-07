@@ -85,15 +85,19 @@ export async function main(ns) {
     ns.tprint("ERROR: batch/batch.js not found on home.");
   }
 
-  // 4. Auto-start Darknet if unlocked (darkweb exists)
-  if (!skipDarknet && ns.serverExists("darkweb")) {
-    if (ns.fileExists("darknet/DarkServer.js", "home") && !ns.scriptRunning("darknet/DarkServer.js", "home")) {
-      ns.run("darknet/DarkServer.js");
-      ns.tprint("Started darknet/DarkServer.js");
-    }
-    if (ns.fileExists("darknet/Darkweb.js", "home") && !ns.scriptRunning("darknet/Darkweb.js", "home")) {
-      ns.run("darknet/Darkweb.js");
-      ns.tprint("Started darknet/Darkweb.js");
+  // 4. Auto-start Darknet only if the TOR router has been purchased
+  if (!skipDarknet) {
+    if (!ns.hasTorRouter()) {
+      ns.tprint("TOR router not owned: skipping Darknet scripts (buy TOR at Alpha Enterprises for $200k, then re-run start.js).");
+    } else {
+      if (ns.fileExists("darknet/DarkServer.js", "home") && !ns.scriptRunning("darknet/DarkServer.js", "home")) {
+        ns.run("darknet/DarkServer.js");
+        ns.tprint("Started darknet/DarkServer.js");
+      }
+      if (ns.fileExists("darknet/Darkweb.js", "home") && !ns.scriptRunning("darknet/Darkweb.js", "home")) {
+        ns.run("darknet/Darkweb.js");
+        ns.tprint("Started darknet/Darkweb.js");
+      }
     }
   }
 
