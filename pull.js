@@ -10,6 +10,7 @@
 const BASE_URL = "https://raw.githubusercontent.com/steventrev/bitburner_v3_starter_scripts/main/";
 
 const FILES = [
+  "pull.js",
   "start.js",
   "deploy.js",
   "EHT.js",

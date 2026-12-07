@@ -4,7 +4,7 @@ Automation and utility scripts for [Bitburner v3](https://bitburner-official.git
 
 ## Quick start
 
-Paste into your `home` terminal to install all 15 scripts:
+Paste into your `home` terminal to install all scripts:
 
 ```text
 wget https://raw.githubusercontent.com/steventrev/bitburner_v3_starter_scripts/main/pull.js pull.js; run pull.js
@@ -45,7 +45,7 @@ Re-run `run pull.js` anytime to update, or `run pull.js --clean` to wipe old `.j
 
 ## Scripts
 
-- `pull.js [--clean]` downloads all 15 scripts onto `home`.
+- `pull.js [--clean]` downloads or self-updates all scripts onto `home`.
 - `start.js [target] [--targets=5] [--darknet] [--share] [--reset]` roots servers and launches either `deploy.js` (`< 64GB` `home` RAM) or `buyservers.js` + `batch/batch.js` (`>= 64GB`).
 - `deploy.js [target] [--home]` roots servers and spreads `EHT.js`.
 - `EHT.js <target>` runs a `2.40GB` weaken, grow, and hack loop.
