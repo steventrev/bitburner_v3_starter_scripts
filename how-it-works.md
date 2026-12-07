@@ -38,13 +38,15 @@ flowchart TD
     Kill --> RamCheck
     RamCheck -->|No| Deploy["Run deploy.js and fill rooted hosts with EHT.js"]
     RamCheck -->|Yes| Buy["Start buyservers.js on home"]
-    Buy --> Batch["Launch batch/batch.js for top 5 to 30 targets"]
+    Buy --> CloudCheck{"4 or more pserv hosts?"}
+    CloudCheck -->|Yes| PoolSplit["Reserve share.js and xp.js pserv hosts: 50/25/25 under 1PB or 35/20/45 at 1PB+"]
+    PoolSplit --> Batch["Launch batch/batch.js for top 5 to 30 targets"]
+    CloudCheck -->|No| Batch
     Batch --> DnetCheck{"DarkscapeNavigator.exe owned?"}
     DnetCheck -->|Yes| Darknet["Start darknet/DarkServer.js and darknet/Darkweb.js"]
-    DnetCheck -->|No| CloudCheck{"4 or more pserv hosts?"}
-    Darknet --> CloudCheck
-    CloudCheck -->|No| HomeShare["Run share.js on home with 6GB reserved"]
-    CloudCheck -->|Yes| PoolSplit["Split pserv fleet by cloud RAM: 50/25/25 under 1PB or 35/20/45 at 1PB+"]
+    DnetCheck -->|No| HomeCheck{"Fewer than 4 pserv hosts?"}
+    Darknet --> HomeCheck
+    HomeCheck -->|Yes| HomeShare["Run share.js on home with 6GB reserved"]
 ```
 
 `buyservers.js` prepares existing `pserv-*` servers right away by killing `EHT.js` and copying `batch/h.js`, `batch/w.js`, and `batch/g.js`. When run manually with `--eht`, it fills each server with `EHT.js` instead. It polls every 10 seconds without spending money until all 5 port openers exist on `home` so cloud upgrades never starve TOR purchases. It then polls every 5 seconds to purchase `pserv-0` through `pserv-24` at 8GB and sequentially double each host's RAM up to `ns.cloud.getRamLimit` or `2` raised to an optional exponent argument.
@@ -133,7 +135,7 @@ Three read-only scripts inspect the live network from `home` and print results t
 
 - **Re-run `start.js --reset` after leveling up.** Because `start.js` exits after launching tasks, higher hacking levels and newly bought cloud servers never move `share.js` off `home` or switch `batch/batch.js` to richer targets automatically. Re-run `start.js --reset` when `status.js` raises a `rebalance` alert.
 - **`home` worker RAM starvation before 4 cloud servers exist.** When `home` reaches 64GB with fewer than 4 `pserv-*` servers, `start.js` runs `share.js` on `home`, which leaves only 6GB free. Because `batch/batch.js` reserves `HOME_RESERVE_GB` of 32GB on `home`, `home` contributes zero batch worker threads until you pass `--no-share` or buy a fourth cloud server and re-run `start.js`.
-- **Shared RAM contention across parallel `batch/batch.js` controllers.** Each `batch/batch.js` instance reads `getRunnableHosts` independently and does not reserve RAM ahead of sibling batchers. Up to 10 concurrent batchers can race for the same free RAM, delaying batch launches or starving prep cycles on smaller fleets.
+- **Shared RAM contention across parallel `batch/batch.js` controllers.** Each `batch/batch.js` instance reads `getRunnableHosts` independently and does not reserve RAM ahead of sibling batchers. Up to 30 concurrent batchers can race for the same free RAM, delaying batch launches or starving prep cycles on smaller fleets.
 - **`eta.js` threshold mismatch and unused `status.json`.** `eta.js` measures readiness against EHT thresholds of 75 percent money and `minSec + 5`, whereas `batch/batch.js` preps to 99 percent money and `minSec + 0.05`, so `eta.js` can report `HACKING READY` while a batcher is still prepping. In addition, `status.js` prints only to the terminal and never reads or updates the static `status.json` file checked into the repository.
 - **Naming a variable `attempt` breaks `darknet/Darkweb.js`.** Bitburner's static RAM parser charges 10GB for `codingcontract.attempt` if any local variable is named `attempt`. `darknet/Darkweb.js` names its loop variable `retry` in `tryAuth` so the crawler stays at 10.50GB, under the 16GB cap on `darkweb`.
 - **Minor Darknet concurrency quirks.** `darknet/Darkweb.js` calls `ns.exec` on `darknet/setStasisLink.js` without `preventDuplicates` when at max depth with over 18GB of RAM, and all crawlers share Port 2 via `peek`, so a timed-out caller can delay other Port 2 replies for up to 10 seconds until stale eviction clears it.
