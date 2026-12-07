@@ -10,47 +10,46 @@
 const BASE_URL = "https://raw.githubusercontent.com/steventrev/bitburner_v3_starter_scripts/main/";
 
 const FILES = [
-   "start.js",
-   "deploy.js",
-   "EHT.js",
-   "buyservers.js",
-   "share.js",
-   "status.js",
-   "eta.js",
-   "path.js",
-   "checkservers.js",
-   "batch/batch.js",
-   "batch/h.js",
-   "batch/w.js",
-   "batch/g.js",
-   "darknet/DarkServer.js",
-   "darknet/Darkweb.js",
-   "darknet/setStasisLink.js",
+  "start.js",
+  "deploy.js",
+  "EHT.js",
+  "buyservers.js",
+  "share.js",
+  "status.js",
+  "eta.js",
+  "path.js",
+  "batch/batch.js",
+  "batch/h.js",
+  "batch/w.js",
+  "batch/g.js",
+  "darknet/DarkServer.js",
+  "darknet/Darkweb.js",
+  "darknet/setStasisLink.js",
 ];
 
 /** @param {NS} ns */
 export async function main(ns) {
-   if (ns.args.includes("--clean")) {
-      let removed = 0;
-      for (const file of ns.ls("home", ".js")) {
-         if (file === "pull.js") continue;
-         if (ns.rm(file, "home")) removed++;
-      }
-      ns.tprint(`Removed ${removed} existing script(s) from home.`);
-   }
+  if (ns.args.includes("--clean")) {
+    let removed = 0;
+    for (const file of ns.ls("home", ".js")) {
+      if (file === "pull.js") continue;
+      if (ns.rm(file, "home")) removed++;
+    }
+    ns.tprint(`Removed ${removed} existing script(s) from home.`);
+  }
 
-   let ok = 0;
-   let failed = 0;
+  let ok = 0;
+  let failed = 0;
 
-   for (const file of FILES) {
-      const success = await ns.wget(BASE_URL + file, file, "home");
-      if (success) {
-         ok++;
-      } else {
-         failed++;
-         ns.tprint(`ERROR: Failed to download ${file}`);
-      }
-   }
+  for (const file of FILES) {
+    const success = await ns.wget(BASE_URL + file, file, "home");
+    if (success) {
+      ok++;
+    } else {
+      failed++;
+      ns.tprint(`ERROR: Failed to download ${file}`);
+    }
+  }
 
-   ns.tprint(`Done! Downloaded ${ok}/${FILES.length} scripts${failed > 0 ? ` (${failed} failed)` : ""}. Run 'run start.js' to begin.`);
+  ns.tprint(`Done! Downloaded ${ok}/${FILES.length} scripts${failed > 0 ? ` (${failed} failed)` : ""}. Run 'run start.js' to begin.`);
 }

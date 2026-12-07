@@ -17,135 +17,135 @@ const ServerDatabase = {};
 
 /** @param {NS} ns */
 export async function main(ns) {
-   ns.disableLog("ALL");
+  ns.disableLog("ALL");
 
-   if (ns.fileExists(DATA_FILE)) {
-      try {
-         const loadedData = JSON.parse(ns.read(DATA_FILE));
-         Object.assign(ServerDatabase, loadedData);
-         ns.tprint(`✔ Loaded ${Object.keys(loadedData).length} server(s) from ${DATA_FILE}.`);
-      } catch (error) {
-         ns.tprint(`❌ Error parsing ${DATA_FILE}: ${error}`);
+  if (ns.fileExists(DATA_FILE)) {
+    try {
+      const loadedData = JSON.parse(ns.read(DATA_FILE));
+      Object.assign(ServerDatabase, loadedData);
+      ns.tprint(`✔ Loaded ${Object.keys(loadedData).length} server(s) from ${DATA_FILE}.`);
+    } catch (error) {
+      ns.tprint(`❌ Error parsing ${DATA_FILE}: ${error}`);
+    }
+  }
+
+  ns.tprint("🖥️ Dark Server started. Waiting for requests...");
+
+  const inHandle = ns.port.getHandle(IN_PORT);
+  let loop = 0;
+
+  while (true) {
+    loop++;
+    if (inHandle.isEmpty()) {
+      printServerStats(ns);
+      if (loop % 2 === 0) {
+        await freeShallowStasisLinks(ns);
+        ns.write(DATA_FILE, JSON.stringify(ServerDatabase, null, 3), "w");
       }
-   }
+      await ns.sleep(50);
+      continue;
+    }
 
-   ns.tprint("🖥️ Dark Server started. Waiting for requests...");
+    const data = inHandle.read();
+    if (data.action === "SendServerDetails") {
+      handleServerDetails(ns, data);
+    } else if (data.action === "SendPassword") {
+      handleSavePassword(data);
+    }
 
-   const inHandle = ns.port.getHandle(IN_PORT);
-   let loop = 0;
-
-   while (true) {
-      loop++;
-      if (inHandle.isEmpty()) {
-         printServerStats(ns);
-         if (loop % 2 === 0) {
-            await freeShallowStasisLinks(ns);
-            ns.write(DATA_FILE, JSON.stringify(ServerDatabase, null, 3), "w");
-         }
-         await ns.sleep(50);
-         continue;
-      }
-
-      const data = inHandle.read();
-      if (data.action === "SendServerDetails") {
-         handleServerDetails(ns, data);
-      } else if (data.action === "SendPassword") {
-         handleSavePassword(data);
-      }
-
-      await ns.sleep(10);
-   }
+    await ns.sleep(10);
+  }
 }
 
 function handleServerDetails(ns, data) {
-   const existing = ServerDatabase[data.hostname];
-   if (existing) {
-      if (
-         data.details.passwordLength !== existing.details.passwordLength ||
-         data.details.modelId !== existing.details.modelId ||
-         data.details.passwordFormat !== existing.details.passwordFormat
-      ) {
-         ns.print(`New details for ${data.hostname} detected. Clearing old password.`);
-         existing.password = "";
-      }
-      existing.details = data.details;
-      existing.timestamp = Date.now();
-      existing.free = ns.getServerMaxRam(data.hostname);
-   } else {
-      ServerDatabase[data.hostname] = {
-         timestamp: Date.now(),
-         details: data.details,
-         password: "",
-         free: ns.getServerMaxRam(data.hostname),
-      };
-   }
-
-   const outHandle = ns.port.getHandle(OUT_PORT);
-   outHandle.write({
-      requestId: data.requestId,
-      password: ServerDatabase[data.hostname].password,
+  const existing = ServerDatabase[data.hostname];
+  if (existing) {
+    if (
+      data.details.passwordLength !== existing.details.passwordLength ||
+      data.details.modelId !== existing.details.modelId ||
+      data.details.passwordFormat !== existing.details.passwordFormat
+    ) {
+      ns.print(`New details for ${data.hostname} detected. Clearing old password.`);
+      existing.password = "";
+    }
+    existing.details = data.details;
+    existing.timestamp = Date.now();
+    existing.free = ns.getServerMaxRam(data.hostname);
+  } else {
+    ServerDatabase[data.hostname] = {
       timestamp: Date.now(),
-   });
+      details: data.details,
+      password: "",
+      free: ns.getServerMaxRam(data.hostname),
+    };
+  }
+
+  const outHandle = ns.port.getHandle(OUT_PORT);
+  outHandle.write({
+    requestId: data.requestId,
+    password: ServerDatabase[data.hostname].password,
+    timestamp: Date.now(),
+  });
 }
 
 function handleSavePassword(data) {
-   if (data.hostname in ServerDatabase) {
-      ServerDatabase[data.hostname].password = data.password;
-      ServerDatabase[data.hostname].timestamp = Date.now();
-   }
+  if (data.hostname in ServerDatabase) {
+    ServerDatabase[data.hostname].password = data.password;
+    ServerDatabase[data.hostname].timestamp = Date.now();
+  }
 }
 
 function printServerStats(ns) {
-   const servers = Object.values(ServerDatabase);
-   const totalServers = servers.length;
-   const totalWithPassword = servers.filter((s) => s.password && s.password.trim() !== "").length;
+  const servers = Object.values(ServerDatabase);
+  const totalServers = servers.length;
+  const totalWithPassword = servers.filter((s) => s.password && s.password.trim() !== "").length;
 
-   ns.print("----------------------------------");
-   ns.print(`Servers (total/withPW): ${totalServers}/${totalWithPassword}`);
+  ns.print("----------------------------------");
+  ns.print(`Servers (total/withPW): ${totalServers}/${totalWithPassword}`);
 
-   const groups = {};
-   for (const server of servers) {
-      const modelId = server.details?.modelId || "Unknown";
-      if (!groups[modelId]) {
-         groups[modelId] = { total: 0, withPassword: 0 };
-      }
-      groups[modelId].total++;
-      if (server.password && server.password.trim() !== "") {
-         groups[modelId].withPassword++;
-      }
-   }
+  const groups = {};
+  for (const server of servers) {
+    const modelId = server.details?.modelId || "Unknown";
+    if (!groups[modelId]) {
+      groups[modelId] = { total: 0, withPassword: 0 };
+    }
+    groups[modelId].total++;
+    if (server.password && server.password.trim() !== "") {
+      groups[modelId].withPassword++;
+    }
+  }
 
-   for (const modelId of Object.keys(groups)) {
-      const g = groups[modelId];
-      if (g.total === g.withPassword) {
-         ns.print(`${modelId.padEnd(20, " ")} servers (total/withPW): ${g.total}/${g.withPassword}`);
-      } else {
-         ns.print(`${modelId.padEnd(20, " ")} servers (total/withPW):${RED} ${g.total}/${g.withPassword}${RESET}`);
-      }
-   }
+  for (const modelId of Object.keys(groups)) {
+    const g = groups[modelId];
+    if (g.total === g.withPassword) {
+      ns.print(`${modelId.padEnd(20, " ")} servers (total/withPW): ${g.total}/${g.withPassword}`);
+    } else {
+      ns.print(`${modelId.padEnd(20, " ")} servers (total/withPW):${RED} ${g.total}/${g.withPassword}${RESET}`);
+    }
+  }
 }
 
 async function freeShallowStasisLinks(ns) {
-   const linkServerList = ns.dnet.getStasisLinkedServers();
-   let maxDepth = 0;
-   let deepestServer = "";
+  const linkServerList = ns.dnet.getStasisLinkedServers();
+  let maxDepth = 0;
+  let deepestServer = "";
 
-   for (const hostname of linkServerList) {
-      const details = ns.dnet.getServerDetails(hostname);
-      if (details.depth > maxDepth) {
-         maxDepth = details.depth;
-         deepestServer = hostname;
-      }
-   }
+  for (const hostname of linkServerList) {
+    const details = ns.dnet.getServerDetails(hostname);
+    if (details.depth > maxDepth) {
+      maxDepth = details.depth;
+      deepestServer = hostname;
+    }
+  }
 
-   for (const hostname of linkServerList) {
-      if (hostname === deepestServer) continue;
-      const details = ns.dnet.getServerDetails(hostname);
-      if (details.depth > 24) continue;
+  for (const hostname of linkServerList) {
+    if (hostname === deepestServer) continue;
+    const details = ns.dnet.getServerDetails(hostname);
+    if (details.depth > 24) continue;
 
-      const result = ns.dnet.connectToSession(hostname, ServerDatabase[hostname]?.password ?? "");
-      if (result.success && ns.fileExists("darknet/setStasisLink.js")) {
-         ns.exec("darknet/setStasisLink.js", hostname, { preventDuplicates: true }, "0");
-      }
-   }
+    const result = ns.dnet.connectToSession(hostname, ServerDatabase[hostname]?.password ?? "");
+    if (result.success && ns.fileExists("darknet/setStasisLink.js")) {
+      ns.exec("darknet/setStasisLink.js", hostname, { preventDuplicates: true }, "0");
+    }
+  }
 }

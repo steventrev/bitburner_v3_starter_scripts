@@ -53,7 +53,7 @@ Follow these steps in order if you are new to Bitburner.
 
 ### Core scripts
 
-- `pull.js` downloads or updates all 16 repository scripts onto `home`.
+- `pull.js` downloads or updates all 15 repository scripts onto `home`.
 - `start.js [target] [--targets=5] [--darknet] [--share] [--reset]` roots all reachable servers and launches either `deploy.js` (under `64GB` `home` RAM) or `buyservers.js` and `batch/batch.js` (`64GB` or higher).
 - `deploy.js [target] [--home]` scans the network, opens ports, nukes reachable servers, and runs `EHT.js` on every rooted server. It skips `home` unless you pass `--home`.
 - `EHT.js <target>` runs a `2.40GB` weaken, grow, and hack loop against `<target>`.
@@ -75,4 +75,3 @@ Follow these steps in order if you are new to Bitburner.
 - `status.js` prints player stats, script income and XP, `home` RAM, owned `.exe` programs, factions, purchased servers, and every reachable server.
 - `eta.js [target]` estimates remaining weaken and grow cycles until `<target>` reaches its hacking thresholds.
 - `path.js <server>` prints a copy-pasteable `home; connect ...` command to reach `<server>`.
-- `checkservers.js` prints a table of cloud server RAM sizes and costs.

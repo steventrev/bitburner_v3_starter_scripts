@@ -28,11 +28,22 @@ export async function main(ns) {
   const visited = new Set(["home"]);
   const queue = ["home"];
   let activeThreads = 0;
+  let weakenThreads = 0;
+  let growThreads = 0;
   while (queue.length > 0) {
     const cur = queue.shift();
     for (const p of ns.ps(cur)) {
-      if (p.filename === "EHT.js" && p.args[0] === target) {
+      if (p.args[0] !== target) continue;
+      if (p.filename === "EHT.js") {
         activeThreads += p.threads;
+        weakenThreads += p.threads;
+        growThreads += p.threads;
+      } else if (p.filename === "batch/w.js") {
+        activeThreads += p.threads;
+        weakenThreads += p.threads;
+      } else if (p.filename === "batch/g.js") {
+        activeThreads += p.threads;
+        growThreads += p.threads;
       }
     }
     for (const next of ns.scan(cur)) {
@@ -48,7 +59,7 @@ export async function main(ns) {
   else if (curMoney < moneyThresh) phase = "GROWING";
 
   ns.tprint(`=== ETA: ${target} (${phase}) ===`);
-  ns.tprint(`Active EHT.js threads: ${activeThreads}`);
+  ns.tprint(`Active threads (EHT/batch): ${activeThreads} (weaken: ${weakenThreads}, grow: ${growThreads})`);
   ns.tprint(
     `Security: ${curSec.toFixed(2)} / ${minSec.toFixed(2)} (thresh: ${secThresh.toFixed(2)})`
   );
@@ -61,7 +72,7 @@ export async function main(ns) {
 
   if (curSec > secThresh) {
     const secNeeded = curSec - secThresh;
-    const weakenPerCycle = Math.max(activeThreads * 0.05, 0.05);
+    const weakenPerCycle = Math.max(weakenThreads * 0.05, 0.05);
     const cycles = Math.ceil(secNeeded / weakenPerCycle);
     ns.tprint(`Weaken ETA: ~${cycles} cycle(s) (~${ns.format.time(cycles * weakenTime)})`);
   }
@@ -69,7 +80,7 @@ export async function main(ns) {
   if (curMoney < moneyThresh) {
     const multNeeded = moneyThresh / curMoney;
     const threadsForOneCycle = Math.ceil(ns.growthAnalyze(target, multNeeded));
-    const cycles = activeThreads > 0 ? Math.ceil(threadsForOneCycle / activeThreads) : "∞";
+    const cycles = growThreads > 0 ? Math.ceil(threadsForOneCycle / growThreads) : "∞";
     const etaMs = typeof cycles === "number" ? cycles * growTime : 0;
     ns.tprint(
       `Grow needed: ${multNeeded.toFixed(2)}x (${threadsForOneCycle} thread-cycles) -> ~${cycles} cycle(s) (~${ns.format.time(etaMs)})`

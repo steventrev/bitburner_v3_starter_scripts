@@ -12,80 +12,80 @@ const BATCH_WORKERS = ["batch/h.js", "batch/w.js", "batch/g.js"];
 
 /** @param {NS} ns */
 export async function main(ns) {
-   ns.disableLog("ALL");
+  ns.disableLog("ALL");
 
-   const useEht = ns.args.includes("--eht");
-   const positional = ns.args.filter((a) => !String(a).startsWith("--"));
-   const target = useEht ? (positional[0] || "omega-net") : null;
-   const expArg = useEht ? positional[1] : positional[0];
+  const useEht = ns.args.includes("--eht");
+  const positional = ns.args.filter((a) => !String(a).startsWith("--"));
+  const target = useEht ? (positional[0] || "omega-net") : null;
+  const expArg = useEht ? positional[1] : positional[0];
 
-   const maxServers = ns.cloud.getServerLimit();
-   const maxGameRam = ns.cloud.getRamLimit();
-   const maxRam = expArg ? Math.min(2 ** Number(expArg), maxGameRam) : maxGameRam;
+  const maxServers = ns.cloud.getServerLimit();
+  const maxGameRam = ns.cloud.getRamLimit();
+  const maxRam = expArg ? Math.min(2 ** Number(expArg), maxGameRam) : maxGameRam;
 
-   // Prep any existing purchased servers right away
-   for (const host of ns.cloud.getServerNames()) {
-      prepServer(ns, host, useEht, target);
-   }
+  // Prep any existing purchased servers right away
+  for (const host of ns.cloud.getServerNames()) {
+    prepServer(ns, host, useEht, target);
+  }
 
-   while (true) {
-      let allMaxed = true;
-      const servers = ns.cloud.getServerNames();
+  while (true) {
+    let allMaxed = true;
+    const servers = ns.cloud.getServerNames();
 
-      // 1. Buy missing servers starting at 8GB
-      if (servers.length < maxServers) {
-         allMaxed = false;
-         const ram = 8;
-         const cost = ns.cloud.getServerCost(ram);
-         if (ns.getServerMoneyAvailable("home") >= cost) {
-            const name = ns.cloud.purchaseServer(`pserv-${servers.length}`, ram);
-            if (name) {
-               ns.print(`Purchased ${name} (${ram}GB)`);
-               prepServer(ns, name, useEht, target);
-            }
-         }
-      } else {
-         // 2. Upgrade existing servers by doubling RAM
-         for (const host of servers) {
-            const curRam = ns.getServerMaxRam(host);
-            if (curRam >= maxRam) continue;
-            allMaxed = false;
-
-            const nextRam = Math.min(curRam * 2, maxRam);
-            const cost = ns.cloud.getServerUpgradeCost(host, nextRam);
-            if (ns.getServerMoneyAvailable("home") >= cost) {
-               if (ns.cloud.upgradeServer(host, nextRam)) {
-                  ns.print(`Upgraded ${host} -> ${ns.format.ram(nextRam)}`);
-                  prepServer(ns, host, useEht, target);
-               }
-            }
-         }
+    // 1. Buy missing servers starting at 8GB
+    if (servers.length < maxServers) {
+      allMaxed = false;
+      const ram = 8;
+      const cost = ns.cloud.getServerCost(ram);
+      if (ns.getServerMoneyAvailable("home") >= cost) {
+        const name = ns.cloud.purchaseServer(`pserv-${servers.length}`, ram);
+        if (name) {
+          ns.print(`Purchased ${name} (${ram}GB)`);
+          prepServer(ns, name, useEht, target);
+        }
       }
+    } else {
+      // 2. Upgrade existing servers by doubling RAM
+      for (const host of servers) {
+        const curRam = ns.getServerMaxRam(host);
+        if (curRam >= maxRam) continue;
+        allMaxed = false;
 
-      if (allMaxed) {
-         ns.tprint(`All ${maxServers} purchased servers are at ${ns.format.ram(maxRam)}.`);
-         return;
+        const nextRam = Math.min(curRam * 2, maxRam);
+        const cost = ns.cloud.getServerUpgradeCost(host, nextRam);
+        if (ns.getServerMoneyAvailable("home") >= cost) {
+          if (ns.cloud.upgradeServer(host, nextRam)) {
+            ns.print(`Upgraded ${host} -> ${ns.format.ram(nextRam)}`);
+            prepServer(ns, host, useEht, target);
+          }
+        }
       }
+    }
 
-      await ns.sleep(5000);
-   }
+    if (allMaxed) {
+      ns.tprint(`All ${maxServers} purchased servers are at ${ns.format.ram(maxRam)}.`);
+      return;
+    }
+
+    await ns.sleep(5000);
+  }
 }
 
 function prepServer(ns, host, useEht, target) {
-   if (useEht) {
-      if (!ns.fileExists("EHT.js")) return;
-      ns.scp("EHT.js", host);
-      ns.killall(host);
-      const threads = Math.floor(ns.getServerMaxRam(host) / ns.getScriptRam("EHT.js"));
-      if (threads > 0) {
-         ns.exec("EHT.js", host, threads, target);
-      }
-      return;
-   }
+  if (useEht) {
+    if (!ns.fileExists("EHT.js")) return;
+    ns.scp("EHT.js", host);
+    ns.killall(host);
+    const threads = Math.floor(ns.getServerMaxRam(host) / ns.getScriptRam("EHT.js"));
+    if (threads > 0) {
+      ns.exec("EHT.js", host, threads, target);
+    }
+    return;
+  }
 
-   // Batch mode: remove EHT.js if running and copy batch workers so batch/batch.js on home can use all RAM
-   if (ns.scriptRunning("EHT.js", host)) {
-      ns.scriptKill("EHT.js", host);
-   }
-   ns.scp(BATCH_WORKERS, host, "home");
+  // Batch mode: remove EHT.js if running and copy batch workers so batch/batch.js on home can use all RAM
+  if (ns.scriptRunning("EHT.js", host)) {
+    ns.scriptKill("EHT.js", host);
+  }
+  ns.scp(BATCH_WORKERS, host, "home");
 }
