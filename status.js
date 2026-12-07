@@ -31,10 +31,40 @@ export async function main(ns) {
   const player = ns.getPlayer();
   const resetInfo = ns.getResetInfo();
   const runMs = resetInfo.lastAugReset > 0 ? Math.max(0, Date.now() - resetInfo.lastAugReset) : 0;
-  const installedAugs =
+  const bnMs = resetInfo.lastNodeReset > 0 ? Math.max(0, Date.now() - resetInfo.lastNodeReset) : 0;
+  const augEntries =
     resetInfo.ownedAugs instanceof Map
-      ? resetInfo.ownedAugs.size
-      : Object.keys(resetInfo.ownedAugs || {}).length;
+      ? [...resetInfo.ownedAugs.entries()]
+      : Object.entries(resetInfo.ownedAugs || {});
+  const installedAugs = augEntries.length;
+  const installedAugList = augEntries
+    .map(([name, lvl]) => (lvl > 1 ? `${name} (x${lvl})` : name))
+    .sort((a, b) => a.localeCompare(b));
+  const sfEntries =
+    resetInfo.ownedSF instanceof Map
+      ? [...resetInfo.ownedSF.entries()]
+      : Object.entries(resetInfo.ownedSF || {});
+  const ownedSF = sfEntries
+    .sort((a, b) => Number(a[0]) - Number(b[0]))
+    .map(([bn, lvl]) => `${bn}.${lvl}`);
+
+  const m = player.mults || {};
+  const mults = {
+    hack: round2(m.hacking),
+    exp: round2(m.hacking_exp),
+    money: round2(m.hacking_money),
+    speed: round2(m.hacking_speed),
+    rep: round2(m.faction_rep),
+  };
+  const hasJobs = Object.keys(player.jobs || {}).length > 0;
+  const hasTor = ns.hasTorRouter();
+  const stockTier = ns.stock.has4SDataTIXAPI()
+    ? "4S-TIX"
+    : ns.stock.hasTIXAPIAccess()
+      ? "TIX"
+      : ns.stock.hasWSEAccount()
+        ? "WSE"
+        : "none";
 
   const ownedExes = ALL_EXES.filter((f) => ns.fileExists(f, "home"));
   const ownedOpeners = PORT_OPENERS.filter((f) => ownedExes.includes(f));
@@ -162,15 +192,21 @@ export async function main(ns) {
     return s && !s.backdoorInstalled && s.hasAdminRights && s.requiredHackingSkill <= myHack;
   });
 
-  const desyncedTargets = [...batchByTarget.keys()]
-    .map((host) => {
-      const s = serverMap.get(host);
-      if (!s) return null;
-      const delta = s.hackDifficulty - s.minDifficulty;
-      return delta > 5 ? { host, delta } : null;
-    })
-    .filter(Boolean)
-    .sort((a, b) => b.delta - a.delta);
+  const preppingTargets = [];
+  const desyncedTargets = [];
+  for (const [host, b] of batchByTarget.entries()) {
+    const s = serverMap.get(host);
+    if (!s) continue;
+    const delta = s.hackDifficulty - s.minDifficulty;
+    const needsPrep = delta > 0.05 || s.moneyAvailable < s.moneyMax * 0.99;
+    if (b.h === 0 && needsPrep) {
+      preppingTargets.push({ host, delta, eta: fmtDuration(ns.getWeakenTime(host)) });
+    } else if (b.h > 0 && delta > 5) {
+      desyncedTargets.push({ host, delta });
+    }
+  }
+  preppingTargets.sort((a, b) => b.delta - a.delta);
+  desyncedTargets.sort((a, b) => b.delta - a.delta);
 
   // --- TARGETS ---
   const scoreTarget = (s) => s.moneyMax / s.minDifficulty;
@@ -203,6 +239,9 @@ export async function main(ns) {
     const alerts = {};
     if (readyToRoot.length > 0) alerts.readyToRoot = readyToRoot;
     if (pendingBackdoors.length > 0) alerts.pendingBackdoors = pendingBackdoors;
+    if (preppingTargets.length > 0) {
+      alerts.prepping = preppingTargets.map((d) => `${d.host} (+${fmtSec(d.delta)}, ~${d.eta})`);
+    }
     if (desyncedTargets.length > 0) {
       alerts.desynced = desyncedTargets.map((d) => `${d.host} (+${fmtSec(d.delta)})`);
     }
@@ -223,7 +262,9 @@ export async function main(ns) {
         ts: new Date().toISOString().slice(0, 19) + "Z",
         bn: resetInfo.currentNode,
         dur: fmtDuration(runMs),
+        bnDur: fmtDuration(bnMs),
         augs: installedAugs,
+        ...(ownedSF.length > 0 ? { sf: ownedSF } : {}),
       },
       player: {
         hack: myHack,
@@ -232,6 +273,10 @@ export async function main(ns) {
         avgInc: `$${ns.format.number(avgIncome, 1)}/s`,
         xp: `${ns.format.number(expGain, 1)}/s`,
         share: Number(sharePower.toFixed(2)),
+        city: player.city,
+        tor: hasTor,
+        ...(stockTier !== "none" ? { stock: stockTier } : {}),
+        mults,
         skills: {
           str: player.skills.strength,
           def: player.skills.defense,
@@ -239,8 +284,10 @@ export async function main(ns) {
           agi: player.skills.agility,
           cha: player.skills.charisma,
         },
+        ...(hasJobs ? { jobs: player.jobs } : {}),
         factions: player.factions,
       },
+      ...(installedAugList.length > 0 ? { augs: installedAugList } : {}),
       exes:
         ownedExes.length === ALL_EXES.length
           ? `${ownedExes.length}/${ALL_EXES.length}`
@@ -275,13 +322,19 @@ export async function main(ns) {
         buyservers: services.buyservers,
       },
       ...(Object.keys(alerts).length > 0 ? { alerts } : {}),
-      targets: topTargets.map(({ host, s }) => ({
-        host,
-        active: activeTargets.has(host),
-        hack: s.requiredHackingSkill,
-        money: `$${ns.format.number(s.moneyAvailable, 1)}/$${ns.format.number(s.moneyMax, 1)} (${s.moneyMax > 0 ? Math.round((s.moneyAvailable / s.moneyMax) * 100) : 0}%)`,
-        sec: `${fmtSec(s.hackDifficulty)}/${fmtSec(s.minDifficulty)}`,
-      })),
+      targets: topTargets.map(({ host, s }) => {
+        const b = batchByTarget.get(host);
+        const needsPrep = s.hackDifficulty > s.minDifficulty + 0.05 || s.moneyAvailable < s.moneyMax * 0.99;
+        const isPrepping = Boolean(b && b.h === 0 && needsPrep);
+        return {
+          host,
+          active: activeTargets.has(host),
+          ...(isPrepping ? { state: "prep", eta: fmtDuration(ns.getWeakenTime(host)) } : b ? { state: "batch" } : {}),
+          hack: s.requiredHackingSkill,
+          money: `$${ns.format.number(s.moneyAvailable, 1)}/$${ns.format.number(s.moneyMax, 1)} (${s.moneyMax > 0 ? Math.round((s.moneyAvailable / s.moneyMax) * 100) : 0}%)`,
+          sec: `${fmtSec(s.hackDifficulty)}/${fmtSec(s.minDifficulty)}`,
+        };
+      }),
     };
 
     if (showAll) {
@@ -310,7 +363,10 @@ export async function main(ns) {
 
   // --- PLAYER & NETWORK ---
   const timestamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  ns.tprint(`=== PLAYER (v${VERSION} | ${timestamp} | BN${resetInfo.currentNode} | ${fmtDuration(runMs)} | ${installedAugs} augs) ===`);
+  const sfStr = ownedSF.length > 0 ? ` | SF: ${ownedSF.join(", ")}` : "";
+  ns.tprint(
+    `=== PLAYER (v${VERSION} | ${timestamp} | BN${resetInfo.currentNode} | ${fmtDuration(runMs)} / BN ${fmtDuration(bnMs)} | ${installedAugs} augs${sfStr}) ===`
+  );
   ns.tprint(
     `Hacking: ${myHack} | Money: $${ns.format.number(player.money, 1)} | Income: $${ns.format.number(curIncome, 1)}/s (Avg: $${ns.format.number(avgIncome, 1)}/s) | XP: ${ns.format.number(expGain, 1)}/s`
   );
@@ -318,6 +374,15 @@ export async function main(ns) {
   ns.tprint(
     `Stats: Str ${player.skills.strength} | Def ${player.skills.defense} | Dex ${player.skills.dexterity} | Agi ${player.skills.agility} | Cha ${player.skills.charisma} | Share: ${shareStr}`
   );
+  ns.tprint(
+    `Mults: hack ${mults.hack}x | exp ${mults.exp}x | money ${mults.money}x | speed ${mults.speed}x | rep ${mults.rep}x | City: ${player.city} | TOR: ${hasTor ? "Y" : "N"}${stockTier !== "none" ? ` | Stock: ${stockTier}` : ""}`
+  );
+  if (hasJobs) {
+    const jobStr = Object.entries(player.jobs)
+      .map(([co, role]) => `${co} (${role})`)
+      .join(", ");
+    ns.tprint(`Jobs: ${jobStr}`);
+  }
   const homeRamStr = `${ns.format.ram(home.ramUsed, home.ramUsed < 10 ? 1 : 0)} / ${ns.format.ram(home.maxRam, 0)} (${homePct}%, ${home.cpuCores}c)`;
   const exeStr =
     ownedExes.length === ALL_EXES.length
@@ -325,6 +390,9 @@ export async function main(ns) {
       : `${ownedExes.length}/${ALL_EXES.length} | Openers: ${ownedOpeners.length}/5${missingOpeners.length ? ` (need: ${missingOpeners.map(stripExe).join(", ")})` : ""} | Formulas:${hasFormulas ? "Y" : "N"} | Darknet:${hasDarknet ? "Y" : "N"}`;
   ns.tprint(`Home: ${homeRamStr} | EXEs: ${exeStr}`);
   ns.tprint(`Factions: ${player.factions.join(", ") || "none"}`);
+  if (installedAugList.length > 0) {
+    ns.tprint(`Augs (${installedAugs}): ${installedAugList.join(", ")}`);
+  }
   ns.tprint(
     `Network: ${cloudNames.size}/${cloudLimit} cloud (${ns.format.ram(cloudRam, 0)}) | ${publicRooted}/${publicTotal} public rooted | RAM: ${ns.format.ram(totalUsedRam, 0)} / ${ns.format.ram(totalRootedRam, 0)} (${netPct}%) | ${fmtThreads(ns, totalThreads)} threads`
   );
@@ -355,7 +423,7 @@ export async function main(ns) {
   }
 
   // --- ALERTS ---
-  if (readyToRoot.length > 0 || pendingBackdoors.length > 0 || desyncedTargets.length > 0) {
+  if (readyToRoot.length > 0 || pendingBackdoors.length > 0 || preppingTargets.length > 0 || desyncedTargets.length > 0) {
     ns.tprint("=== ALERTS ===");
     if (readyToRoot.length > 0) {
       const sample = readyToRoot.slice(0, 5).join(", ") + (readyToRoot.length > 5 ? ", ..." : "");
@@ -364,13 +432,21 @@ export async function main(ns) {
     if (pendingBackdoors.length > 0) {
       ns.tprint(`Ready to backdoor: ${pendingBackdoors.join(", ")}`);
     }
+    if (preppingTargets.length > 0) {
+      const sample =
+        preppingTargets
+          .slice(0, 5)
+          .map((d) => `${d.host} (+${Math.round(d.delta)}, ~${d.eta})`)
+          .join(", ") + (preppingTargets.length > 5 ? ", ..." : "");
+      ns.tprint(`Prepping (${preppingTargets.length}): ${sample}`);
+    }
     if (desyncedTargets.length > 0) {
       const sample =
         desyncedTargets
           .slice(0, 5)
           .map((d) => `${d.host} (+${Math.round(d.delta)})`)
           .join(", ") + (desyncedTargets.length > 5 ? ", ..." : "");
-      ns.tprint(`Desynced/prepping (${desyncedTargets.length}, sec > min+5): ${sample}`);
+      ns.tprint(`Desynced (${desyncedTargets.length}, sec > min+5): ${sample}`);
     }
   }
 
@@ -382,11 +458,14 @@ export async function main(ns) {
   ns.tprint(targetHeader);
   for (const { host, s } of topTargets) {
     const tag = activeTargets.has(host) ? "*" : " ";
+    const b = batchByTarget.get(host);
+    const needsPrep = s.hackDifficulty > s.minDifficulty + 0.05 || s.moneyAvailable < s.moneyMax * 0.99;
+    const stateStr = b && b.h === 0 && needsPrep ? ` [prep ~${fmtDuration(ns.getWeakenTime(host))}]` : "";
     const moneyPct = s.moneyMax > 0 ? Math.round((s.moneyAvailable / s.moneyMax) * 100) : 0;
     const secDelta = s.hackDifficulty - s.minDifficulty;
     const deltaStr = secDelta >= 0.5 ? ` (+${fmtSec(secDelta)})` : "";
     ns.tprint(
-      `${tag} ${host} | hack:${s.requiredHackingSkill} | $${ns.format.number(s.moneyAvailable, 1)}/$${ns.format.number(s.moneyMax, 1)} (${moneyPct}%) | sec:${fmtSec(s.hackDifficulty)}/${fmtSec(s.minDifficulty)}${deltaStr}`
+      `${tag} ${host} | hack:${s.requiredHackingSkill} | $${ns.format.number(s.moneyAvailable, 1)}/$${ns.format.number(s.moneyMax, 1)} (${moneyPct}%) | sec:${fmtSec(s.hackDifficulty)}/${fmtSec(s.minDifficulty)}${deltaStr}${stateStr}`
     );
   }
   if (bestIdle.length > 0) {
@@ -414,6 +493,10 @@ function fmtThreads(ns, n) {
   if (n < 1000) return String(Math.round(n));
   const decimals = n >= 100e3 && n < 1e6 ? 0 : 1;
   return ns.format.number(n, decimals);
+}
+
+function round2(v) {
+  return Number((v ?? 1).toFixed(2));
 }
 
 function fmtSec(v) {
