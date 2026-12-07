@@ -61,4 +61,4 @@ Re-run `run pull.js` anytime to update, or `run pull.js --clean` to wipe old `.j
 - `batch/batch.js [target] [hackFraction]` runs timed HWGW batches (`batch/h.js`, `batch/w.js`, `batch/g.js`) using `Formulas.exe` when available.
 - `share.js` fills free RAM with `ns.share()` threads (`6GB` reserved on `home`).
 - `darknet/DarkServer.js`, `darknet/Darkweb.js`, `darknet/setStasisLink.js` automate Darknet (`ns.dnet`) puzzle solving, caches, stasis links, and phishing.
-- `status.js`, `eta.js [target]`, `path.js <server>` print network status, payout ETAs, and server `connect` chains.
+- `status.js [--all]`, `eta.js [target]`, `path.js <server>` print compact network status (or all servers with `--all`), payout ETAs, and server `connect` chains.
