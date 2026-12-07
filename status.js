@@ -19,6 +19,7 @@ const ALL_EXES = [
   "DarkscapeNavigator.exe",
 ];
 const BATCH_SCRIPTS = new Set(["batch/h.js", "batch/g.js", "batch/w.js", "batch/batch.js"]);
+const HACK_SCRIPTS = new Set(["EHT.js", ...BATCH_SCRIPTS]);
 
 /** @param {NS} ns */
 export async function main(ns) {
@@ -109,7 +110,7 @@ export async function main(ns) {
       else if (p.filename === "darknet/DarkServer.js" || p.filename === "darknet/Darkweb.js") services.darknet = true;
 
       const targetArg = p.args[0] && !String(p.args[0]).startsWith("--") ? String(p.args[0]) : "";
-      if (targetArg && visited.has(targetArg) && targetArg !== "home") {
+      if (HACK_SCRIPTS.has(p.filename) && targetArg && visited.has(targetArg) && targetArg !== "home") {
         activeTargets.add(targetArg);
       }
 
@@ -197,19 +198,38 @@ export async function main(ns) {
 
   // --- JSON OUTPUT (DEFAULT) ---
   if (!asText) {
+    const homeRamStr = `${ns.format.ram(home.ramUsed, home.ramUsed < 10 ? 1 : 0)}/${ns.format.ram(home.maxRam, 0)} (${homePct}%, ${home.cpuCores}c)`;
+    const alerts = {};
+    if (readyToRoot.length > 0) alerts.readyToRoot = readyToRoot;
+    if (pendingBackdoors.length > 0) alerts.pendingBackdoors = pendingBackdoors;
+    if (desyncedTargets.length > 0) {
+      alerts.desynced = desyncedTargets.map((d) => `${d.host} (+${fmtSec(d.delta)})`);
+    }
+    if (shouldRebalance) {
+      alerts.rebalance = bestIdle.map(
+        ({ host, s }) => `${host} ($${ns.format.number(s.moneyMax, 1)}, hack:${s.requiredHackingSkill})`
+      );
+    }
+
+    const otherMap = {};
+    for (const [name, info] of sortedOtherWorkloads) {
+      otherMap[name] = `${fmtThreads(ns, info.threads)} (${info.hosts.size}h)`;
+    }
+
     const payload = {
-      timestamp: new Date().toISOString(),
       run: {
-        bitNode: resetInfo.currentNode,
-        durationSec: Math.round(runMs / 1000),
-        installedAugs,
+        ts: new Date().toISOString().slice(0, 19) + "Z",
+        bn: resetInfo.currentNode,
+        dur: fmtDuration(runMs),
+        augs: installedAugs,
       },
       player: {
-        hacking: myHack,
-        money: Math.round(player.money),
-        incomePerSec: Math.round(curIncome),
-        avgIncomePerSec: Math.round(avgIncome),
-        expPerSec: Math.round(expGain),
+        hack: myHack,
+        money: `$${ns.format.number(player.money, 1)}`,
+        inc: `$${ns.format.number(curIncome, 1)}/s`,
+        avgInc: `$${ns.format.number(avgIncome, 1)}/s`,
+        xp: `${ns.format.number(expGain, 1)}/s`,
+        share: Number(sharePower.toFixed(2)),
         skills: {
           str: player.skills.strength,
           def: player.skills.defense,
@@ -217,102 +237,72 @@ export async function main(ns) {
           agi: player.skills.agility,
           cha: player.skills.charisma,
         },
-        sharePower: Number(sharePower.toFixed(2)),
         factions: player.factions,
       },
-      home: {
-        ramUsed: Number(home.ramUsed.toFixed(1)),
-        ramMax: home.maxRam,
-        ramPct: homePct,
-        cores: home.cpuCores,
-      },
-      exes: {
-        owned: ownedExes.length,
-        total: ALL_EXES.length,
-        openers: ownedOpeners.length,
-        missingOpeners,
-        formulas: hasFormulas,
-        darknet: hasDarknet,
-      },
+      exes:
+        ownedExes.length === ALL_EXES.length
+          ? `${ownedExes.length}/${ALL_EXES.length}`
+          : {
+              owned: `${ownedExes.length}/${ALL_EXES.length}`,
+              openers: `${ownedOpeners.length}/5`,
+              ...(missingOpeners.length ? { need: missingOpeners.map(stripExe) } : {}),
+              formulas: hasFormulas,
+              darknet: hasDarknet,
+            },
       network: {
-        cloudCount: cloudNames.size,
-        cloudLimit,
-        cloudRam,
-        publicRooted,
-        publicTotal,
-        ramUsed: Math.round(totalUsedRam),
-        ramTotal: Math.round(totalRootedRam),
-        ramPct: netPct,
-        totalThreads,
+        home: homeRamStr,
+        cloud: `${cloudNames.size}/${cloudLimit} (${ns.format.ram(cloudRam, 0)})`,
+        rooted: `${publicRooted}/${publicTotal}`,
+        ram: `${ns.format.ram(totalUsedRam, 0)}/${ns.format.ram(totalRootedRam, 0)} (${netPct}%)`,
+        threads: fmtThreads(ns, totalThreads),
       },
-      services,
       workloads: {
-        batch:
-          batchTotal.threads > 0
-            ? {
+        ...(batchTotal.threads > 0
+          ? {
+              batch: {
                 targets: batchByTarget.size,
-                threads: batchTotal.threads,
-                h: batchTotal.h,
-                g: batchTotal.g,
-                w: batchTotal.w,
+                threads: fmtThreads(ns, batchTotal.threads),
+                g: fmtThreads(ns, batchTotal.g),
+                h: fmtThreads(ns, batchTotal.h),
+                w: fmtThreads(ns, batchTotal.w),
                 hosts: batchTotal.hosts.size,
-              }
-            : null,
-        other: sortedOtherWorkloads.map(([name, info]) => ({
-          name,
-          threads: info.threads,
-          hosts: info.hosts.size,
-        })),
+              },
+            }
+          : {}),
+        ...(sortedOtherWorkloads.length > 0 ? { other: otherMap } : {}),
+        buyservers: services.buyservers,
       },
-      alerts: {
-        readyToRoot,
-        pendingBackdoors,
-        desyncedTargets: desyncedTargets.map((d) => ({ host: d.host, secDelta: Number(d.delta.toFixed(1)) })),
-        rebalanceSuggested: shouldRebalance,
-      },
-      targets: {
-        activeCount: activeList.length,
-        top: topTargets.map(({ host, s }) => ({
-          host,
-          active: activeTargets.has(host),
-          reqHack: s.requiredHackingSkill,
-          money: Math.round(s.moneyAvailable),
-          moneyMax: Math.round(s.moneyMax),
-          moneyPct: s.moneyMax > 0 ? Math.round((s.moneyAvailable / s.moneyMax) * 100) : 0,
-          sec: Number(s.hackDifficulty.toFixed(1)),
-          minSec: s.minDifficulty,
-        })),
-        bestIdle: bestIdle.map(({ host, s }) => ({
-          host,
-          reqHack: s.requiredHackingSkill,
-          moneyMax: Math.round(s.moneyMax),
-        })),
-      },
+      ...(Object.keys(alerts).length > 0 ? { alerts } : {}),
+      targets: topTargets.map(({ host, s }) => ({
+        host,
+        active: activeTargets.has(host),
+        hack: s.requiredHackingSkill,
+        money: `$${ns.format.number(s.moneyAvailable, 1)}/$${ns.format.number(s.moneyMax, 1)} (${s.moneyMax > 0 ? Math.round((s.moneyAvailable / s.moneyMax) * 100) : 0}%)`,
+        sec: `${fmtSec(s.hackDifficulty)}/${fmtSec(s.minDifficulty)}`,
+      })),
     };
 
     if (showAll) {
       payload.batchByTarget = sortedBatchTargets.map(([target, b]) => ({
         target,
-        threads: b.threads,
-        g: b.g,
-        h: b.h,
-        w: b.w,
+        threads: fmtThreads(ns, b.threads),
+        g: fmtThreads(ns, b.g),
+        h: fmtThreads(ns, b.h),
+        w: fmtThreads(ns, b.w),
         hosts: b.hosts.size,
       }));
       payload.allServers = serverList.map(({ host, s, hasRoot }) => ({
         host,
         root: hasRoot,
-        reqHack: s.requiredHackingSkill,
+        hack: s.requiredHackingSkill,
         ports: s.numOpenPortsRequired,
-        ram: s.maxRam,
-        money: Math.round(s.moneyAvailable),
-        moneyMax: Math.round(s.moneyMax),
-        sec: Number(s.hackDifficulty.toFixed(1)),
-        minSec: s.minDifficulty,
+        ram: ns.format.ram(s.maxRam, 0),
+        money: `$${ns.format.number(s.moneyAvailable, 1)}/$${ns.format.number(s.moneyMax, 1)}`,
+        sec: `${fmtSec(s.hackDifficulty)}/${fmtSec(s.minDifficulty)}`,
       }));
     }
 
-    ns.tprint(`\n${JSON.stringify(payload, null, 2)}`);
+    ns.tprint(`\n${formatCompactJson(payload)}`);
     return;
   }
 
@@ -427,6 +417,25 @@ function fmtThreads(ns, n) {
 function fmtSec(v) {
   const rounded = Math.round(v * 10) / 10;
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+function formatCompactJson(obj) {
+  const entries = Object.entries(obj);
+  const lines = ["{"];
+  entries.forEach(([key, val], idx) => {
+    const comma = idx < entries.length - 1 ? "," : "";
+    if (Array.isArray(val) && val.length > 0 && typeof val[0] === "object") {
+      lines.push(`  ${JSON.stringify(key)}: [`);
+      val.forEach((item, i) => {
+        lines.push(`    ${JSON.stringify(item)}${i < val.length - 1 ? "," : ""}`);
+      });
+      lines.push(`  ]${comma}`);
+    } else {
+      lines.push(`  ${JSON.stringify(key)}: ${JSON.stringify(val)}${comma}`);
+    }
+  });
+  lines.push("}");
+  return lines.join("\n");
 }
 
 function fmtDuration(ms) {
