@@ -49,6 +49,21 @@ Re-run `run pull.js` anytime to update, or `run pull.js --clean` to wipe old `.j
 | Excess cash | Max `home` RAM and CPU Cores, optionally unlock Stock Market APIs (`4S TIX API` at `$25b`), train Charisma/combat stats at universities/gyms to unlock extra factions, and stack **NeuroFlux Governor** before resets. |
 | Late-game (`30+` augs, high Hacking) | Watch for the final faction invite, reach its top rep tier via donations or contracts, and install its unique augmentation to finish the BitNode. |
 
+## Stock Market (4S + Pumper)
+
+Requires **TIX API** + **4S Market Data TIX API** (`$25b` at World Stock Exchange in Sector-12).
+
+| Goal | Command |
+| :--- | :--- |
+| Start 4S trader (standalone) | `run stock.js` |
+| Start trader with a cash reserve (e.g. `$1t`) | `run stock.js --reserve=1e12` |
+| Start pipelined pumper (uses spare RAM) | `run stock-pump.js` |
+| Aggressive pumper (free `xp.js` RAM first) | `run start.js --reset --no-xp; run stock-pump.js --pipe=1000 --targets=8` |
+| Monitor trader / pumper logs | `tail stock.js` / `tail stock-pump.js` *(include exact flags if passed)* |
+| Stop pumper & cash out all shares | `kill stock-pump.js; run stock.js --liquidate` |
+
+For **Wolf of wall street.** (`$1q` Stock Market profit), watch `Equity + Stats(stock)` in `tail stock.js` and liquidate once it exceeds `$1.05q` (or let it run in BN8 with shorting).
+
 ## Scripts
 
 - `pull.js [--clean]` downloads or updates all scripts onto `home`.
