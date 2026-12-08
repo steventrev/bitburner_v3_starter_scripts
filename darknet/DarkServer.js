@@ -5,6 +5,7 @@
 
 // Central coordinator for Darkweb scripts: caches server details & passwords,
 // logs progress by modelId, and frees shallow stasis links.
+// Usage: run darknet/DarkServer.js [--quiet]
 
 const RESET = "\u001b[0m";
 const RED = "\u001b[31m";
@@ -21,6 +22,7 @@ export async function main(ns) {
     ns.tprint("ERROR: DarkscapeNavigator.exe is required for DarkServer.js (buy it via TOR).");
     return;
   }
+  const quiet = ns.args.includes("--quiet");
   ns.disableLog("ALL");
 
   if (ns.fileExists(DATA_FILE)) {
@@ -32,13 +34,13 @@ export async function main(ns) {
         }
       }
       Object.assign(ServerDatabase, loadedData);
-      ns.tprint(`✔ Loaded ${Object.keys(loadedData).length} server(s) from ${DATA_FILE}.`);
+      if (!quiet) ns.tprint(`✔ Loaded ${Object.keys(loadedData).length} server(s) from ${DATA_FILE}.`);
     } catch (error) {
       ns.tprint(`❌ Error parsing ${DATA_FILE}: ${error}`);
     }
   }
 
-  ns.tprint("🖥️ Dark Server started. Waiting for requests...");
+  if (!quiet) ns.tprint("🖥️ Dark Server started. Waiting for requests...");
 
   const inHandle = ns.port.getHandle(IN_PORT);
   let loop = 0;

@@ -5,6 +5,7 @@
 
 // Self-spreading Darknet crawler and puzzle solver for all 25 Bitburner v3 models.
 // Communicates with DarkServer.js on Port 1 (requests) and Port 2 (replies).
+// Usage: run darknet/Darkweb.js [--quiet]
 
 const IN_PORT = 1;
 const OUT_PORT = 2;
@@ -60,6 +61,7 @@ export async function main(ns) {
     ns.tprint("ERROR: DarkscapeNavigator.exe is required for Darkweb.js (buy it via TOR).");
     return;
   }
+  const quiet = ns.args.includes("--quiet");
   const scriptName = ns.getScriptName();
   const scriptRam = ns.getScriptRam(scriptName);
   let loopCounter = 0;
@@ -72,7 +74,7 @@ export async function main(ns) {
         continue;
       }
 
-      const authenticated = await serverSolver(ns, hostname);
+      const authenticated = await serverSolver(ns, hostname, quiet);
       if (!authenticated) {
         continue;
       }
@@ -84,7 +86,11 @@ export async function main(ns) {
       }
       const freeRam = ns.getServerMaxRam(hostname) - ns.getServerUsedRam(hostname);
       if (freeRam >= scriptRam) {
-        ns.exec(scriptName, hostname, { preventDuplicates: true });
+        if (quiet) {
+          ns.exec(scriptName, hostname, { preventDuplicates: true }, "--quiet");
+        } else {
+          ns.exec(scriptName, hostname, { preventDuplicates: true });
+        }
       }
     }
     loopCounter++;
@@ -100,7 +106,7 @@ export async function main(ns) {
       // Open any .cache files on the server
       for (const filename of ns.ls(thisHostname)) {
         if (filename.endsWith(".cache")) {
-          const cacheData = ns.dnet.openCache(filename);
+          const cacheData = ns.dnet.openCache(filename, quiet);
           ns.print(`Cache contents (${filename}): ${JSON.stringify(cacheData, null, 2)}`);
         }
       }
@@ -250,7 +256,7 @@ function getCharset(details) {
 
 // --- Main Solver Dispatcher ---
 
-export async function serverSolver(ns, hostname) {
+export async function serverSolver(ns, hostname, quiet = false) {
   const details = ns.dnet.getServerDetails(hostname);
   if (!details.isConnectedToCurrentServer || !details.isOnline) {
     return false;
@@ -349,7 +355,7 @@ export async function serverSolver(ns, hostname) {
 
     // --- Labyrinth ---
     case "(The Labyrinth)":
-      solvedPassword = await solveLabyrinth(ns, hostname);
+      solvedPassword = await solveLabyrinth(ns, hostname, quiet);
       break;
 
     default:
@@ -1144,7 +1150,7 @@ async function solvePacketSniffer(ns, hostname, details) {
 // Automated Labyrinth Solver (DFS with backtracking via ns.dnet.labreport)
 // ============================================================================
 
-async function solveLabyrinth(ns, hostname) {
+async function solveLabyrinth(ns, hostname, quiet = false) {
   const visited = new Set();
   const backtrack = [];
   const dirs = [
@@ -1184,7 +1190,7 @@ async function solveLabyrinth(ns, hostname) {
 
     const res = await tryAuth(ns, hostname, moveCmd);
     if (res.success) {
-      ns.tprint(`Lab Labyrinth solved on ${hostname}!`);
+      if (!quiet) ns.tprint(`Lab Labyrinth solved on ${hostname}!`);
       return res.data ?? "";
     }
     if (isFatalAuthCode(res.code)) {

@@ -52,12 +52,12 @@ Re-run `run pull.js` anytime to update, or `run pull.js --clean` to wipe old `.j
 ## Scripts
 
 - `pull.js [--clean]` downloads or updates all scripts onto `home`.
-- `start.js [target] [--targets=N] [--reset] [--no-share] [--no-xp] [--no-darknet]` roots servers and launches the right suite for your current `home` RAM.
+- `start.js [target] [--targets=N] [--reset] [--no-share] [--no-xp] [--no-darknet] [--verbose-darknet]` roots servers and launches the right suite for your current `home` RAM (runs Darknet with `--quiet` by default).
 - `deploy.js [target] [--home]` roots servers and fills public hosts with `EHT.js`.
 - `EHT.js <target>` runs a `2.40GB` weaken, grow, and hack loop.
 - `buyservers.js [maxRamExponent] [--eht]` buys and upgrades `pserv-0` through `pserv-24` once you own all 5 port openers.
 - `batch/batch.js [target] [hackFraction]` runs timed HWGW batches (`batch/h.js`, `batch/w.js`, `batch/g.js`).
 - `share.js` fills free RAM with `ns.share()` threads for faction rep.
 - `xp.js [target]` fills free RAM with `ns.weaken()` threads for Hacking XP.
-- `darknet/DarkServer.js`, `darknet/Darkweb.js`, `darknet/setStasisLink.js` automate Darknet puzzle solving, caches, stasis links, and phishing.
+- `darknet/DarkServer.js [--quiet]`, `darknet/Darkweb.js [--quiet]`, `darknet/setStasisLink.js` automate Darknet puzzle solving, caches (toast popups suppressed with `--quiet`), stasis links, and phishing.
 - `status.js [--all] [--text]`, `eta.js [target]`, `path.js [server]` print network status, payout ETAs, and `connect` / backdoor chains.

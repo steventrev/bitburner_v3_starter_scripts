@@ -5,7 +5,7 @@
 
 // One-command bootstrapper for fresh starts, post-prestige runs, and re-runs.
 // Auto-scales from EHT (< 64GB home RAM) to full batch + buyservers + share + XP + Darknet (64GB+).
-// Usage: run start.js [target] [--targets=N] [--reset] [--no-share] [--no-xp] [--no-darknet]
+// Usage: run start.js [target] [--targets=N] [--reset] [--no-share] [--no-xp] [--no-darknet] [--verbose-darknet]
 
 const VERSION = "1.0.0";
 const BATCH_MIN_HOME_RAM = 64;
@@ -22,6 +22,7 @@ export async function main(ns) {
   const skipShare = flags.includes("--no-share");
   const skipXp = flags.includes("--no-xp");
   const skipDarknet = flags.includes("--no-darknet");
+  const quietDarknet = !flags.includes("--verbose-darknet");
 
   // 1. Discover and root all reachable servers
   const allServers = scanAll(ns);
@@ -153,13 +154,14 @@ export async function main(ns) {
     if (!ns.fileExists("DarkscapeNavigator.exe", "home")) {
       ns.tprint("DarkscapeNavigator.exe not owned: skipping Darknet scripts (buy via TOR, then re-run start.js).");
     } else {
+      const darknetArgs = quietDarknet ? ["--quiet"] : [];
       if (ns.fileExists("darknet/DarkServer.js", "home") && !ns.scriptRunning("darknet/DarkServer.js", "home")) {
-        ns.run("darknet/DarkServer.js");
-        ns.tprint("Started darknet/DarkServer.js");
+        ns.run("darknet/DarkServer.js", 1, ...darknetArgs);
+        ns.tprint(`Started darknet/DarkServer.js${quietDarknet ? " (--quiet)" : ""}`);
       }
       if (ns.fileExists("darknet/Darkweb.js", "home") && !ns.scriptRunning("darknet/Darkweb.js", "home")) {
-        ns.run("darknet/Darkweb.js");
-        ns.tprint("Started darknet/Darkweb.js");
+        ns.run("darknet/Darkweb.js", 1, ...darknetArgs);
+        ns.tprint(`Started darknet/Darkweb.js${quietDarknet ? " (--quiet)" : ""}`);
       }
     }
   }
