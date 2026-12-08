@@ -2,7 +2,7 @@
 
 ## Overview
 
-The `bitburner_v3_starter_scripts` repository automates early-game hacking, personal server growth, timed Hack, Weaken, Grow, Weaken (HWGW) batching, and Darknet progression in Bitburner v3. You download all 19 scripts onto `home` with `pull.js`. You then run `start.js` to root reachable servers and launch workloads matched to your current `home` RAM.
+The `bitburner_v3_starter_scripts` repository automates early-game hacking, personal server growth, timed Hack, Weaken, Grow, Weaken (HWGW) batching, Darknet progression, and 4S TIX stock trading in Bitburner v3. You download all 19 scripts onto `home` with `pull.js`. You then run `start.js` to root reachable servers and launch workloads matched to your current `home` RAM. Once you unlock the stock market APIs, you run `stock.js` and `stock-pump.js` manually alongside the main suite.
 
 The repository separates a one-shot orchestrator from small worker scripts because Bitburner calculates script RAM statically from referenced NetScript APIs. Keeping orchestration logic out of `batch/h.js`, `batch/w.js`, and `batch/g.js` lets those minimal workers pack into small public servers. Splitting `darknet/setStasisLink.js` out of `darknet/Darkweb.js` keeps the Darknet crawler at 10.50GB, below the 16GB RAM limit of the entry `darkweb` server.
 
@@ -12,6 +12,7 @@ The repository separates a one-shot orchestrator from small worker scripts becau
 - **Static RAM isolation.** Bitburner charges RAM for every `ns` call and certain matching identifier names present in a file. Small worker scripts import only one or two APIs so thousands of threads fit across fragmented server RAM.
 - **Two-stage hacking progression.** Setups under 64GB of `home` RAM deploy independent `EHT.js` loops. Once `home` reaches 64GB, the suite replaces `EHT.js` with timed HWGW batches managed by `batch/batch.js`.
 - **Port-based Darknet coordination.** Distributed `darknet/Darkweb.js` crawlers probe neighbors and solve puzzles in the field, while one `darknet/DarkServer.js` process on `home` caches solved passwords to `DarkServer.txt` over Ports 1 and 2.
+- **Decoupled stock trading and pumping.** `stock.js` trades long-only positions on 4S forecasts every market tick without touching servers. `stock-pump.js` runs separately on spare network RAM and grows owned companies' servers with `stock: true` to raise their forecasts and share prices.
 
 ## How it works
 
@@ -102,6 +103,40 @@ flowchart LR
 
 Once authenticated, `Darkweb.js` sends the solved password back to Port 1, copies itself and `darknet/setStasisLink.js` to the neighbor, and starts `Darkweb.js` there with `preventDuplicates` set to `true` (forwarding `--quiet` if active) if free RAM suffices. When running on a Darknet host rather than `home`, `Darkweb.js` also frees blocked RAM with `ns.dnet.memoryReallocation`, opens `.cache` files with `ns.dnet.openCache(filename, quiet)`, runs `darknet/setStasisLink.js` when at maximum depth with over 18GB of RAM, and triggers `ns.dnet.phishingAttack` every cycle.
 
+### Stock trading buys 4S winners while stock-pump raises their prices
+
+`stock.js` and `stock-pump.js` are standalone scripts that `start.js` never launches or stops. `stock.js` trades long-only positions so it works in BitNode 1, where shorting is unavailable. It requires both TIX API Access and the 4S Market Data TIX API (`$25b`), except when you pass `--liquidate`. Passing `--liquidate` requires only TIX API Access. That flag kills any other running `stock.js` process on `home`, sells every owned position, and prints the proceeds and net profit after commissions.
+
+Each market tick, `stock.js` runs three steps and then waits for `ns.stock.nextUpdate`:
+
+1. It sells every owned position whose forecast drops below `SELL_FORECAST` (`0.50`) so capital frees up before new buys run.
+2. It scores all symbols with `volatility * (forecast - 0.5)`, keeps those at or above `BUY_FORECAST` (`0.60`), and sorts them from highest score to lowest.
+3. It spends cash above the reserve minus `COMMISSION` (`100_000`) on the top candidates, up to each stock's `getMaxShares` cap. The reserve defaults to `DEFAULT_RESERVE` (`10_000_000`), and you can override it with `--reserve=N`.
+
+`stock.js` skips any order smaller than `MIN_BUY_SPEND` (`5_000_000`) so the `100_000` flat commission does not eat thin trades. After trading, `stock.js` logs cash, equity, total net worth, realized profit, and the game's `sinceInstall.stock` total from `ns.getMoneySources`.
+
+```mermaid
+flowchart LR
+    Trader["stock.js on home"] -->|"1. Sell forecast < 0.50, buy >= 0.60"| Portfolio["Owned long positions"]
+    Portfolio -->|"2. Pick top owned stocks by value * volatility"| Pumper["stock-pump.js on home"]
+    Pumper -->|"3. Drain server with batch/h.js (stock: false)"| Server["Company server"]
+    Server -->|"4. Weaken, grow with batch/g.js (stock: true), weaken"| Market["Higher forecast and share price"]
+    Market -->|"5. Next tick via ns.stock.nextUpdate"| Trader
+```
+
+`stock-pump.js` pairs with `stock.js` to raise the forecasts and prices of owned stocks. It requires TIX API Access and works without the 4S Market Data TIX API. Every 30 seconds, it copies `batch/h.js`, `batch/g.js`, and `batch/w.js` to every rooted non-home host. On each 250ms loop, `pickTargets` maps stock symbols to company servers through `SYM_TO_HOST`, which covers 32 symbols from `ECP` to `JGN`. It keeps rooted servers within your hacking level and ranks owned positions by `Math.max(1, shares * bidPrice) * volatility`. Without 4S data, `pickTargets` uses a fixed volatility of `0.01`. By default, `stock-pump.js` pumps the top 5 owned stocks. Pass `--targets=N` to change that count, or pass `--sym=SYM` to pump one symbol even when you hold zero shares.
+
+Before pipelining a target, `stock-pump.js` preps it whenever no batches are in flight. If security exceeds `minSecurity + 2`, it dispatches a weaken wave with `batch/w.js` and waits `weakenTime + 80ms`. If server cash is below 50 percent of `maxMoney`, it pairs a `batch/g.js` wave with `stock` set to `true` and a compensating `batch/w.js` wave, then waits `weakenTime + 80ms`.
+
+Once a target is prepped, `stock-pump.js` launches overlapping four-wave cycles on a `--pipe=ms` cadence (default `2000` ms, minimum `500` ms). It caps each target at `MAX_IN_FLIGHT_PER_TARGET` (`50`) concurrent batches. Each cycle drains 90 percent of `Math.max(money, maxMoney * 0.8)` without pushing the stock down, then grows the server back with `stock: true` so only the grow moves the stock. Every cycle spaces its four waves by `STEP_MS` (`80` ms):
+
+1. `batch/h.js` drains cash with `stock: false` (the default in `ns.hack`) and lands at `end - 240ms`.
+2. The first `batch/w.js` wave clears hack security and lands at `end - 160ms`.
+3. `batch/g.js` runs a 12x growth with `stock: true` and lands at `end - 80ms`.
+4. The second `batch/w.js` wave clears grow security and lands at `end`.
+
+Here `end` equals the longest of hack, grow, and weaken time plus `320` ms. Before dispatching a cycle, `stock-pump.js` checks `getTotalFreeRam` across all rooted hosts while reserving `HOME_RESERVE_GB` (`64` GB) on `home` and `0` GB elsewhere. If free RAM is too low, it waits one `--pipe` interval and retries. Otherwise, `launch` spreads each wave greedily across hosts sorted from most free RAM to least.
+
 ### Monitoring utilities read live server state without modifying processes
 
 Three read-only scripts inspect the live network from `home` and print results to the terminal without altering running tasks.
@@ -142,3 +177,5 @@ Three read-only scripts inspect the live network from `home` and print results t
 - **`eta.js` threshold mismatch and unused `status.json`.** `eta.js` measures readiness against EHT thresholds of 75 percent money and `minSec + 5`, whereas `batch/batch.js` preps to 99 percent money and `minSec + 0.05`, so `eta.js` can report `HACKING READY` while a batcher is still prepping. In addition, `status.js` prints only to the terminal and never reads or updates the static `status.json` file checked into the repository.
 - **Naming a variable `attempt` breaks `darknet/Darkweb.js`.** Bitburner's static RAM parser charges 10GB for `codingcontract.attempt` if any local variable is named `attempt`. `darknet/Darkweb.js` names its loop variable `retry` in `tryAuth` so the crawler stays at 10.50GB, under the 16GB cap on `darkweb`.
 - **Minor Darknet concurrency quirks.** `darknet/Darkweb.js` calls `ns.exec` on `darknet/setStasisLink.js` without `preventDuplicates` when at max depth with over 18GB of RAM, and all crawlers share Port 2 via `peek`, so a timed-out caller can delay other Port 2 replies for up to 10 seconds until stale eviction clears it.
+- **`stock.js` and `stock-pump.js` run outside `start.js`.** `start.js` neither launches nor stops `stock.js` or `stock-pump.js`. Running `start.js --reset` still kills `batch/h.js`, `batch/w.js`, and `batch/g.js` across the network. That cleanup cancels in-flight `stock-pump.js` waves while `inFlightEnds` keeps counting their old timestamps until they expire.
+- **Target and RAM contention between `batch/batch.js` and `stock-pump.js`.** Both scripts draw from the same free RAM pool and can target the same corporate servers. When `stock-pump.js` drains 90 percent of a shared target's cash, it can drop that server below `batch/batch.js`'s 50 percent cash desync guard and trigger repeated `prepTarget` cycles. `stock-pump.js` checks `getTotalFreeRam` before a cycle, but it ignores the return value of each `launch` call. A concurrent batcher can claim RAM mid-dispatch and leave a pump wave short on threads.
