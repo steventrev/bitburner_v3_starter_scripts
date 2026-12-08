@@ -60,4 +60,5 @@ Re-run `run pull.js` anytime to update, or `run pull.js --clean` to wipe old `.j
 - `share.js` fills free RAM with `ns.share()` threads for faction rep.
 - `xp.js [target]` fills free RAM with `ns.weaken()` threads for Hacking XP.
 - `darknet/DarkServer.js [--quiet]`, `darknet/Darkweb.js [--quiet]`, `darknet/setStasisLink.js` automate Darknet puzzle solving, caches (toast popups suppressed with `--quiet`), stasis links, and phishing.
+- `stock.js [--reserve=N] [--liquidate]` trades stocks using the 4S TIX API (standalone, separate from `start.js` so it never locks up cash unexpectedly).
 - `status.js [--all] [--text]`, `eta.js [target]`, `path.js [server]` print network status, payout ETAs, and `connect` / backdoor chains.

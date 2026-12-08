@@ -19,6 +19,7 @@ const FILES = [
   "share.js",
   "xp.js",
   "status.js",
+  "stock.js",
   "eta.js",
   "path.js",
   "batch/batch.js",

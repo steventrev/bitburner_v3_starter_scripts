@@ -2,7 +2,7 @@
 
 ## Overview
 
-The `bitburner_v3_starter_scripts` repository automates early-game hacking, personal server growth, timed Hack, Weaken, Grow, Weaken (HWGW) batching, and Darknet progression in Bitburner v3. You download all 17 scripts onto `home` with `pull.js`. You then run `start.js` to root reachable servers and launch workloads matched to your current `home` RAM.
+The `bitburner_v3_starter_scripts` repository automates early-game hacking, personal server growth, timed Hack, Weaken, Grow, Weaken (HWGW) batching, and Darknet progression in Bitburner v3. You download all 18 scripts onto `home` with `pull.js`. You then run `start.js` to root reachable servers and launch workloads matched to your current `home` RAM.
 
 The repository separates a one-shot orchestrator from small worker scripts because Bitburner calculates script RAM statically from referenced NetScript APIs. Keeping orchestration logic out of `batch/h.js`, `batch/w.js`, and `batch/g.js` lets those minimal workers pack into small public servers. Splitting `darknet/setStasisLink.js` out of `darknet/Darkweb.js` keeps the Darknet crawler at 10.50GB, below the 16GB RAM limit of the entry `darkweb` server.
 
@@ -17,7 +17,7 @@ The repository separates a one-shot orchestrator from small worker scripts becau
 
 ### Bootstrapping and progression scale with home RAM
 
-You install or update the codebase by running `pull.js` on `home`. It fetches all 17 scripts listed in `FILES` from the `main` branch on GitHub via `ns.wget` and appends a timestamp query string to bypass caching. If you pass `--clean`, `pull.js` removes every `.js` file on `home` except itself before downloading.
+You install or update the codebase by running `pull.js` on `home`. It fetches all 18 scripts listed in `FILES` from the `main` branch on GitHub via `ns.wget` and appends a timestamp query string to bypass caching. If you pass `--clean`, `pull.js` removes every `.js` file on `home` except itself before downloading.
 
 `start.js` handles network setup and workload selection in one pass. It parses optional flags (`--reset`, `--no-share`, `--no-xp`, `--no-darknet`, `--verbose-darknet`, `--targets=N`) plus an optional positional target server. First, `scanAll` walks the network with breadth-first `ns.scan` calls. Next, `rootServers` checks which port openers exist on `home` among `BruteSSH.exe`, `FTPCrack.exe`, `relaySMTP.exe`, `HTTPWorm.exe`, and `SQLInject.exe`, opens ports on reachable hosts, and calls `ns.nuke`.
 
@@ -116,7 +116,7 @@ Three read-only scripts inspect the live network from `home` and print results t
 
 | Path | Role |
 | :--- | :--- |
-| `pull.js` | Downloads all 17 scripts onto `home` from GitHub with cache-busting and optional `--clean` wipe. |
+| `pull.js` | Downloads all 18 scripts onto `home` from GitHub with cache-busting and optional `--clean` wipe. |
 | `start.js` | One-shot orchestrator that roots servers, runs `--reset` cleanup, and picks EHT or batch mode. |
 | `deploy.js` | Roots reachable servers and fills public hosts with `EHT.js` when `home` has under 64GB RAM. |
 | `EHT.js` | Early-game 2.40GB weaken, grow, and hack worker loop. |
@@ -128,6 +128,7 @@ Three read-only scripts inspect the live network from `home` and print results t
 | `darknet/DarkServer.js` | Coordinator on `home` that persists `DarkServer.txt`, answers Port 1 and Port 2 queries, and clears shallow stasis links. |
 | `darknet/Darkweb.js` | Self-spreading Darknet crawler (10.50GB) that solves all 25 models, opens caches, frees blocked RAM, and phishes. |
 | `darknet/setStasisLink.js` | Separate wrapper for `ns.dnet.setStasisLink` that keeps `Darkweb.js` under 16GB RAM. |
+| `stock.js` | Standalone 4S TIX long-only stock trader with expected-return ranking, `--reserve=N`, and `--liquidate`. |
 | `status.js` | Read-only terminal snapshot of stats, workloads, RAM, targets, and alerts in JSON or `--text`. |
 | `eta.js` | Read-only readiness and cycle estimator for one target server. |
 | `path.js` | Read-only BFS pathfinder for `connect` chains and ready faction backdoors. |
