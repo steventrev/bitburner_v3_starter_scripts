@@ -4,8 +4,8 @@
  */
 
 // One-command bootstrapper for fresh starts, post-prestige runs, and re-runs.
-// Auto-scales from EHT (< 64GB home RAM) to full batch + buyservers + share + XP + Darknet (64GB+).
-// Usage: run start.js [target] [--targets=N] [--reset] [--no-share] [--no-xp] [--no-darknet] [--verbose-darknet]
+// Auto-scales from EHT (< 64GB home RAM) to full batch + buyservers + share + XP (64GB+).
+// Usage: run start.js [target] [--targets=N] [--reset] [--no-share] [--no-xp]
 
 const VERSION = "1.0.0";
 const BATCH_MIN_HOME_RAM = 64;
@@ -21,8 +21,6 @@ export async function main(ns) {
   const doReset = flags.includes("--reset");
   const skipShare = flags.includes("--no-share");
   const skipXp = flags.includes("--no-xp");
-  const skipDarknet = flags.includes("--no-darknet");
-  const quietDarknet = !flags.includes("--verbose-darknet");
 
   // 1. Discover and root all reachable servers
   const allServers = scanAll(ns);
@@ -30,10 +28,10 @@ export async function main(ns) {
   const rootedCount = allServers.filter((h) => h !== "home" && ns.hasRootAccess(h)).length;
   ns.tprint(`Rooted ${newlyRooted} new server(s) (${rootedCount} total rooted).`);
 
-  // 2. Optional clean reset of hacking, batch, share, XP, and Darknet scripts
+  // 2. Optional clean reset of hacking, batch, share, and XP scripts
   if (doReset) {
     stopManagedScripts(ns, allServers);
-    ns.tprint("Stopped existing hacking, batch, share, XP, and Darknet scripts across the network.");
+    ns.tprint("Stopped existing hacking, batch, share, and XP scripts across the network.");
   }
 
   // 3. Choose EHT (early game) vs full auto-suite (64GB+ home RAM)
@@ -149,24 +147,7 @@ export async function main(ns) {
     ns.tprint("ERROR: batch/batch.js not found on home.");
   }
 
-  // 4. Auto-start Darknet only if DarkscapeNavigator.exe (dnet API) is owned
-  if (!skipDarknet) {
-    if (!ns.fileExists("DarkscapeNavigator.exe", "home")) {
-      ns.tprint("DarkscapeNavigator.exe not owned: skipping Darknet scripts (buy via TOR, then re-run start.js).");
-    } else {
-      const darknetArgs = quietDarknet ? ["--quiet"] : [];
-      if (ns.fileExists("darknet/DarkServer.js", "home") && !ns.scriptRunning("darknet/DarkServer.js", "home")) {
-        ns.run("darknet/DarkServer.js", 1, ...darknetArgs);
-        ns.tprint(`Started darknet/DarkServer.js${quietDarknet ? " (--quiet)" : ""}`);
-      }
-      if (ns.fileExists("darknet/Darkweb.js", "home") && !ns.scriptRunning("darknet/Darkweb.js", "home")) {
-        ns.run("darknet/Darkweb.js", 1, ...darknetArgs);
-        ns.tprint(`Started darknet/Darkweb.js${quietDarknet ? " (--quiet)" : ""}`);
-      }
-    }
-  }
-
-  // 5. Fill remaining home RAM:
+  // 4. Fill remaining home RAM:
   //    - < 4 cloud servers: run share.js on home for early faction rep.
   //    - >= 4 cloud servers with cloud batch RAM >= home RAM: run xp.js on home (uses home's CPU cores)
   //      while reserving 64GB headroom for controllers and utility scripts.
@@ -260,8 +241,6 @@ function stopManagedScripts(ns, servers) {
     "batch/g.js",
     "share.js",
     "xp.js",
-    "darknet/DarkServer.js",
-    "darknet/Darkweb.js",
   ];
   for (const host of servers) {
     if (!ns.hasRootAccess(host)) continue;
@@ -269,24 +248,6 @@ function stopManagedScripts(ns, servers) {
       if (ns.scriptRunning(script, host)) {
         ns.scriptKill(script, host);
       }
-    }
-  }
-
-  // Also kill old Darkweb.js copies on any known Darknet servers recorded in DarkServer.txt
-  if (ns.fileExists("DarkServer.txt", "home")) {
-    try {
-      const db = JSON.parse(ns.read("DarkServer.txt"));
-      for (const host of Object.keys(db)) {
-        try {
-          if (ns.scriptRunning("darknet/Darkweb.js", host)) {
-            ns.scriptKill("darknet/Darkweb.js", host);
-          }
-        } catch {
-          // Server may have gone offline
-        }
-      }
-    } catch {
-      // Ignore malformed DarkServer.txt
     }
   }
 }

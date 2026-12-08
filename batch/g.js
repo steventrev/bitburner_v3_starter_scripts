@@ -5,7 +5,7 @@
 
 /** @param {NS} ns */
 export async function main(ns) {
-  const [target, delay = 0, stock = false] = ns.args;
+  const [target, delay = 0] = ns.args;
   if (delay > 0) await ns.sleep(delay);
-  await ns.grow(target, { stock: Boolean(stock) });
+  await ns.grow(target);
 }

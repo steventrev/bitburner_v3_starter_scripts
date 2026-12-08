@@ -17,7 +17,6 @@ const ALL_EXES = [
   "DeepscanV2.exe",
   "ServerProfiler.exe",
   "Formulas.exe",
-  "DarkscapeNavigator.exe",
 ];
 const BATCH_SCRIPTS = new Set(["batch/h.js", "batch/g.js", "batch/w.js", "batch/batch.js"]);
 const HACK_SCRIPTS = new Set(["EHT.js", ...BATCH_SCRIPTS]);
@@ -58,19 +57,11 @@ export async function main(ns) {
   };
   const hasJobs = Object.keys(player.jobs || {}).length > 0;
   const hasTor = ns.hasTorRouter();
-  const stockTier = ns.stock.has4SDataTixApi()
-    ? "4S-TIX"
-    : ns.stock.hasTixApiAccess()
-      ? "TIX"
-      : ns.stock.hasWseAccount()
-        ? "WSE"
-        : "none";
 
   const ownedExes = ALL_EXES.filter((f) => ns.fileExists(f, "home"));
   const ownedOpeners = PORT_OPENERS.filter((f) => ownedExes.includes(f));
   const missingOpeners = PORT_OPENERS.filter((f) => !ownedExes.includes(f));
   const hasFormulas = ownedExes.includes("Formulas.exe");
-  const hasDarknet = ownedExes.includes("DarkscapeNavigator.exe");
 
   const [curIncome, avgIncome] = ns.getTotalScriptIncome();
   const expGain = ns.getTotalScriptExpGain();
@@ -106,7 +97,7 @@ export async function main(ns) {
   const batchByTarget = new Map();
   const batchTotal = { threads: 0, h: 0, g: 0, w: 0, ctrl: 0, hosts: new Set() };
   const activeTargets = new Set();
-  const services = { buyservers: false, shareThreads: 0, xpThreads: 0, darknet: false };
+  const services = { buyservers: false, shareThreads: 0, xpThreads: 0 };
 
   for (const host of visited) {
     const s = ns.getServer(host);
@@ -138,7 +129,6 @@ export async function main(ns) {
       if (p.filename === "buyservers.js") services.buyservers = true;
       else if (p.filename === "share.js") services.shareThreads += p.threads;
       else if (p.filename === "xp.js") services.xpThreads += p.threads;
-      else if (p.filename === "darknet/DarkServer.js" || p.filename === "darknet/Darkweb.js") services.darknet = true;
 
       const targetArg = p.args[0] && !String(p.args[0]).startsWith("--") ? String(p.args[0]) : "";
       if (HACK_SCRIPTS.has(p.filename) && targetArg && visited.has(targetArg) && targetArg !== "home") {
@@ -275,7 +265,6 @@ export async function main(ns) {
         share: Number(sharePower.toFixed(2)),
         city: player.city,
         tor: hasTor,
-        ...(stockTier !== "none" ? { stock: stockTier } : {}),
         mults,
         skills: {
           str: player.skills.strength,
@@ -296,7 +285,6 @@ export async function main(ns) {
               openers: `${ownedOpeners.length}/5`,
               ...(missingOpeners.length ? { need: missingOpeners.map(stripExe) } : {}),
               formulas: hasFormulas,
-              darknet: hasDarknet,
             },
       network: {
         home: homeRamStr,
@@ -375,7 +363,7 @@ export async function main(ns) {
     `Stats: Str ${player.skills.strength} | Def ${player.skills.defense} | Dex ${player.skills.dexterity} | Agi ${player.skills.agility} | Cha ${player.skills.charisma} | Share: ${shareStr}`
   );
   ns.tprint(
-    `Mults: hack ${mults.hack}x | exp ${mults.exp}x | money ${mults.money}x | speed ${mults.speed}x | rep ${mults.rep}x | City: ${player.city} | TOR: ${hasTor ? "Y" : "N"}${stockTier !== "none" ? ` | Stock: ${stockTier}` : ""}`
+    `Mults: hack ${mults.hack}x | exp ${mults.exp}x | money ${mults.money}x | speed ${mults.speed}x | rep ${mults.rep}x | City: ${player.city} | TOR: ${hasTor ? "Y" : "N"}`
   );
   if (hasJobs) {
     const jobStr = Object.entries(player.jobs)
@@ -387,7 +375,7 @@ export async function main(ns) {
   const exeStr =
     ownedExes.length === ALL_EXES.length
       ? `${ownedExes.length}/${ALL_EXES.length} (all)`
-      : `${ownedExes.length}/${ALL_EXES.length} | Openers: ${ownedOpeners.length}/5${missingOpeners.length ? ` (need: ${missingOpeners.map(stripExe).join(", ")})` : ""} | Formulas:${hasFormulas ? "Y" : "N"} | Darknet:${hasDarknet ? "Y" : "N"}`;
+      : `${ownedExes.length}/${ALL_EXES.length} | Openers: ${ownedOpeners.length}/5${missingOpeners.length ? ` (need: ${missingOpeners.map(stripExe).join(", ")})` : ""} | Formulas:${hasFormulas ? "Y" : "N"}`;
   ns.tprint(`Home: ${homeRamStr} | EXEs: ${exeStr}`);
   ns.tprint(`Factions: ${player.factions.join(", ") || "none"}`);
   if (installedAugList.length > 0) {
@@ -397,7 +385,7 @@ export async function main(ns) {
     `Network: ${cloudNames.size}/${cloudLimit} cloud (${ns.format.ram(cloudRam, 0)}) | ${publicRooted}/${publicTotal} public rooted | RAM: ${ns.format.ram(totalUsedRam, 0)} / ${ns.format.ram(totalRootedRam, 0)} (${netPct}%) | ${fmtThreads(ns, totalThreads)} threads`
   );
   ns.tprint(
-    `Services: buyservers(${services.buyservers ? "on" : "off"}) | share(${services.shareThreads ? fmtThreads(ns, services.shareThreads) : "off"}) | xp(${services.xpThreads ? fmtThreads(ns, services.xpThreads) : "off"}) | darknet(${services.darknet ? "on" : "off"})`
+    `Services: buyservers(${services.buyservers ? "on" : "off"}) | share(${services.shareThreads ? fmtThreads(ns, services.shareThreads) : "off"}) | xp(${services.xpThreads ? fmtThreads(ns, services.xpThreads) : "off"})`
   );
 
   // --- WORKLOADS ---
