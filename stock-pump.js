@@ -1,14 +1,15 @@
 /**
- * Stock Market Pumper (companion to stock.js)
+ * Pipelined Stock Market Pumper (companion to stock.js)
  *
- * Uses spare network RAM to run synchronized Drain (hack, stock:false) ->
- * Pump (grow, stock:true) -> Weaken cycles on the top stocks you currently own.
- * Growing with { stock: true } pushes stock forecasts & prices up dramatically.
+ * Uses spare network RAM to pipeline synchronized Drain (hack, stock:false) ->
+ * W1 -> Pump (grow, stock:true) -> W2 cycles every ~2s on your top owned stocks.
+ * Growing with { stock: true } repeatedly slams stock forecasts & prices upward.
  *
  * Usage:
- *   run stock-pump.js              -> pump top 3 owned stocks by value * volatility
- *   run stock-pump.js --targets=5  -> pump top 5 owned stocks
- *   run stock-pump.js --sym=ECP    -> pump a specific stock symbol
+ *   run stock-pump.js                       -> pipeline top 5 owned stocks (2s cadence)
+ *   run stock-pump.js --targets=8           -> pump top 8 owned stocks
+ *   run stock-pump.js --pipe=1000           -> 1s cadence (more aggressive)
+ *   run stock-pump.js --sym=ECP             -> pump a specific stock symbol
  */
 
 const SYM_TO_HOST = {
@@ -50,7 +51,9 @@ const H_SCRIPT = "batch/h.js";
 const G_SCRIPT = "batch/g.js";
 const W_SCRIPT = "batch/w.js";
 const HOME_RESERVE_GB = 64;
-const STEP_MS = 100;
+const STEP_MS = 80;
+const DEFAULT_PIPE_MS = 2000;
+const MAX_IN_FLIGHT_PER_TARGET = 50;
 
 /** @param {NS} ns */
 export async function main(ns) {
@@ -62,7 +65,10 @@ export async function main(ns) {
   }
 
   const targetsFlag = ns.args.find((a) => String(a).startsWith("--targets="));
-  const maxTargets = targetsFlag ? Math.max(1, Number(String(targetsFlag).split("=")[1]) || 3) : 3;
+  const maxTargets = targetsFlag ? Math.max(1, Number(String(targetsFlag).split("=")[1]) || 5) : 5;
+
+  const pipeFlag = ns.args.find((a) => String(a).startsWith("--pipe="));
+  const pipeMs = pipeFlag ? Math.max(500, Number(String(pipeFlag).split("=")[1]) || DEFAULT_PIPE_MS) : DEFAULT_PIPE_MS;
 
   const symFlag = ns.args.find((a) => String(a).startsWith("--sym="));
   const forcedSym = symFlag ? String(symFlag).split("=")[1].toUpperCase() : null;
@@ -72,32 +78,47 @@ export async function main(ns) {
   const gRam = ns.getScriptRam(G_SCRIPT);
   const wRam = ns.getScriptRam(W_SCRIPT);
 
-  // Track when each target's current pump cycle finishes
-  const busyUntil = new Map();
+  // Per-target scheduling state
+  const prepUntil = new Map();
+  const nextLaunch = new Map();
+  const inFlightEnds = new Map(); // host -> number[] of end timestamps
+  let batchId = 1;
+  let lastCopy = 0;
 
   ns.tprint(
-    `Started stock-pump.js | Mode: ${forcedSym ? `forced ${forcedSym}` : `top ${maxTargets} owned stocks`} | Run 'tail stock-pump.js' to monitor.`
+    `Started stock-pump.js (pipelined @ ${pipeMs}ms) | Mode: ${forcedSym ? `forced ${forcedSym}` : `top ${maxTargets} owned stocks`} | Run 'tail stock-pump.js' to monitor.`
   );
 
   while (true) {
+    const now = Date.now();
     const hosts = getAllHosts(ns).filter((h) => ns.hasRootAccess(h));
-    for (const h of hosts) {
-      if (h !== "home") {
-        ns.scp([H_SCRIPT, G_SCRIPT, W_SCRIPT], h, "home");
+
+    // Sync worker scripts periodically (every 30s) instead of every tick
+    if (now - lastCopy > 30_000) {
+      for (const h of hosts) {
+        if (h !== "home") {
+          ns.scp([H_SCRIPT, G_SCRIPT, W_SCRIPT], h, "home");
+        }
       }
+      lastCopy = now;
     }
 
     const targets = pickTargets(ns, maxTargets, forcedSym, has4S);
-    const now = Date.now();
 
     if (targets.length === 0) {
       ns.print("No owned pumpable stocks right now — waiting for stock.js to buy...");
-      await ns.sleep(3000);
+      await ns.sleep(2000);
       continue;
     }
 
     for (const t of targets) {
-      if ((busyUntil.get(t.host) ?? 0) > now) continue;
+      // Prune completed in-flight batches
+      const active = (inFlightEnds.get(t.host) ?? []).filter((ts) => ts > now);
+      inFlightEnds.set(t.host, active);
+
+      if ((prepUntil.get(t.host) ?? 0) > now) continue;
+      if ((nextLaunch.get(t.host) ?? 0) > now) continue;
+      if (active.length >= MAX_IN_FLIGHT_PER_TARGET) continue;
 
       const minSec = ns.getServerMinSecurityLevel(t.host);
       const sec = ns.getServerSecurityLevel(t.host);
@@ -107,36 +128,38 @@ export async function main(ns) {
       const tG = ns.getGrowTime(t.host);
       const tH = ns.getHackTime(t.host);
 
-      // If security is elevated, weaken back to min first
-      if (sec > minSec + 2) {
+      // Prep phase 1: bring security to min (only when no pipeline active)
+      if (sec > minSec + 2 && active.length === 0) {
         const wThreads = Math.ceil((sec - minSec) / 0.05) + 5;
-        if (launch(ns, hosts, W_SCRIPT, wRam, wThreads, [t.host, 0])) {
-          busyUntil.set(t.host, now + tW + STEP_MS);
+        if (launch(ns, hosts, W_SCRIPT, wRam, wThreads, [t.host, 0, batchId++])) {
+          prepUntil.set(t.host, now + tW + STEP_MS);
           ns.print(`[${t.sym}/${t.host}] Prep weaken (${wThreads}t, ${Math.round(tW / 1000)}s)`);
         }
         continue;
       }
 
-      // If money is already low (<50%), grow with { stock: true } + weaken immediately
-      if (money < maxMoney * 0.5) {
+      // Prep phase 2: if money is low and no pipeline active, grow with { stock: true } + weaken
+      if (money < maxMoney * 0.5 && active.length === 0) {
         const mult = Math.max(2, maxMoney / Math.max(1, money));
         const gThreads = Math.ceil(ns.growthAnalyze(t.host, mult) * 1.1);
         const wThreads = Math.ceil((gThreads * 0.004) / 0.05) + 5;
         const gDelay = Math.max(0, tW - tG - STEP_MS);
+        const id = batchId++;
 
-        const okG = launch(ns, hosts, G_SCRIPT, gRam, gThreads, [t.host, gDelay, true]);
-        const okW = launch(ns, hosts, W_SCRIPT, wRam, wThreads, [t.host, 0]);
+        const okG = launch(ns, hosts, G_SCRIPT, gRam, gThreads, [t.host, gDelay, true, id]);
+        const okW = launch(ns, hosts, W_SCRIPT, wRam, wThreads, [t.host, 0, id]);
         if (okG && okW) {
-          busyUntil.set(t.host, now + tW + STEP_MS);
+          prepUntil.set(t.host, now + tW + STEP_MS);
           ns.print(
-            `[${t.sym}/${t.host}] PUMP G(${gThreads}t, stock:true) + W(${wThreads}t) | f=${t.forecast} | ${Math.round(tW / 1000)}s`
+            `[${t.sym}/${t.host}] Prep PUMP G(${gThreads}t, stock:true) + W(${wThreads}t) | f=${t.forecast} | ${Math.round(tW / 1000)}s`
           );
         }
         continue;
       }
 
-      // Full H(stock:false) -> W1 -> G(stock:true) -> W2 pump cycle
-      const drainTarget = money * 0.9;
+      // Pipelined H(stock:false) -> W1 -> G(stock:true) -> W2 batch
+      const baseMoney = Math.max(money, maxMoney * 0.8);
+      const drainTarget = baseMoney * 0.9;
       const hThreads = Math.max(1, Math.floor(ns.hackAnalyzeThreads(t.host, drainTarget)));
       const w1Threads = Math.ceil((hThreads * 0.002) / 0.05) + 5;
       const gThreads = Math.ceil(ns.growthAnalyze(t.host, 12) * 1.1);
@@ -144,31 +167,35 @@ export async function main(ns) {
 
       const totalRamNeeded = hThreads * hRam + w1Threads * wRam + gThreads * gRam + w2Threads * wRam;
       if (getTotalFreeRam(ns, hosts) < totalRamNeeded) {
-        ns.print(
-          `[${t.sym}/${t.host}] Need ${ns.format.ram(totalRamNeeded)} free RAM for pump batch (have ${ns.format.ram(getTotalFreeRam(ns, hosts))}). Stop xp.js if needed.`
-        );
+        // Not enough free RAM for another pipelined batch right now; wait for a slot
+        nextLaunch.set(t.host, now + pipeMs);
         continue;
       }
 
-      // Schedule landing order: H -> W1 -> G(stock:true) -> W2
       const end = Math.max(tH, tG, tW) + STEP_MS * 4;
       const dH = Math.max(0, end - STEP_MS * 3 - tH);
       const dW1 = Math.max(0, end - STEP_MS * 2 - tW);
       const dG = Math.max(0, end - STEP_MS * 1 - tG);
       const dW2 = Math.max(0, end - tW);
+      const id = batchId++;
 
-      launch(ns, hosts, H_SCRIPT, hRam, hThreads, [t.host, dH]);
-      launch(ns, hosts, W_SCRIPT, wRam, w1Threads, [t.host, dW1]);
-      launch(ns, hosts, G_SCRIPT, gRam, gThreads, [t.host, dG, true]);
-      launch(ns, hosts, W_SCRIPT, wRam, w2Threads, [t.host, dW2]);
+      launch(ns, hosts, H_SCRIPT, hRam, hThreads, [t.host, dH, id]);
+      launch(ns, hosts, W_SCRIPT, wRam, w1Threads, [t.host, dW1, id]);
+      launch(ns, hosts, G_SCRIPT, gRam, gThreads, [t.host, dG, true, id]);
+      launch(ns, hosts, W_SCRIPT, wRam, w2Threads, [t.host, dW2, id]);
 
-      busyUntil.set(t.host, now + end + STEP_MS);
-      ns.print(
-        `[${t.sym}/${t.host}] CYCLE H(${hThreads}t) -> G(${gThreads}t, stock:true) -> W(${w1Threads + w2Threads}t) | f=${t.forecast} | ${Math.round(end / 1000)}s`
-      );
+      active.push(now + end + STEP_MS);
+      inFlightEnds.set(t.host, active);
+      nextLaunch.set(t.host, now + pipeMs);
+
+      if (active.length === 1 || active.length % 10 === 0) {
+        ns.print(
+          `[${t.sym}/${t.host}] PIPE #${active.length}/${MAX_IN_FLIGHT_PER_TARGET} H(${hThreads}t) -> G(${gThreads}t, stock:true) | f=${t.forecast} | free=${ns.format.ram(getTotalFreeRam(ns, hosts))}`
+        );
+      }
     }
 
-    await ns.sleep(1000);
+    await ns.sleep(250);
   }
 }
 
@@ -222,7 +249,6 @@ function getTotalFreeRam(ns, hosts) {
 
 function launch(ns, hosts, script, scriptRam, threads, args) {
   let remaining = threads;
-  // Prefer single-host fit first for cleanest timing
   const sorted = [...hosts].sort((a, b) => getHostFreeRam(ns, b) - getHostFreeRam(ns, a));
   for (const h of sorted) {
     if (remaining <= 0) break;
