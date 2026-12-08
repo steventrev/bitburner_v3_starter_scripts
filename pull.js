@@ -20,6 +20,7 @@ const FILES = [
   "xp.js",
   "status.js",
   "stock.js",
+  "stock-pump.js",
   "eta.js",
   "path.js",
   "batch/batch.js",

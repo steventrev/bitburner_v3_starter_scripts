@@ -13,7 +13,7 @@
 const COMMISSION = 100_000;
 const DEFAULT_RESERVE = 10_000_000;
 const MIN_BUY_SPEND = 5_000_000;
-const BUY_FORECAST = 0.55;
+const BUY_FORECAST = 0.60;
 const SELL_FORECAST = 0.50;
 
 /** @param {NS} ns */
@@ -103,8 +103,13 @@ export async function main(ns) {
     const cash = ns.getServerMoneyAvailable("home");
     const equity = totalVal - cash;
     const totalGain = totalVal - startValue;
+    let statsStock = "";
+    try {
+      const stockNet = ns.getMoneySources().sinceInstall.stock;
+      statsStock = ` | Stats(stock): ${stockNet >= 0 ? "+" : "-"}$${ns.format.number(Math.abs(stockNet), 2)}`;
+    } catch {}
     ns.print(
-      `--- Cash: $${ns.format.number(cash, 2)} | Equity: $${ns.format.number(equity, 2)} | Total: $${ns.format.number(totalVal, 2)} (${totalGain >= 0 ? "+" : "-"}$${ns.format.number(Math.abs(totalGain), 2)}, realized: ${realizedProfit >= 0 ? "+" : "-"}$${ns.format.number(Math.abs(realizedProfit), 2)}) ---`
+      `--- Cash: $${ns.format.number(cash, 2)} | Equity: $${ns.format.number(equity, 2)} | Total: $${ns.format.number(totalVal, 2)} (${totalGain >= 0 ? "+" : "-"}$${ns.format.number(Math.abs(totalGain), 2)}, realized: ${realizedProfit >= 0 ? "+" : "-"}$${ns.format.number(Math.abs(realizedProfit), 2)})${statsStock} ---`
     );
 
     await ns.stock.nextUpdate();
