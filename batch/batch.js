@@ -25,10 +25,10 @@ export async function main(ns) {
 
   ns.tprint(`Starting HWGW batcher on ${target} (steal ${(hackFraction * 100).toFixed(0)}%/batch)`);
 
-  // Stop EHT.js across all rooted servers so it doesn't compete for RAM or disrupt batch timing
+  // Stop core/EHT.js across all rooted servers so it doesn't compete for RAM or disrupt batch timing
   for (const host of getAllRootedHosts(ns)) {
-    if (ns.scriptRunning("EHT.js", host)) {
-      ns.scriptKill("EHT.js", host);
+    if (ns.scriptRunning("core/EHT.js", host)) {
+      ns.scriptKill("core/EHT.js", host);
     }
   }
 

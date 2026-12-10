@@ -34,7 +34,7 @@ export async function main(ns) {
     const cur = queue.shift();
     for (const p of ns.ps(cur)) {
       if (p.args[0] !== target) continue;
-      if (p.filename === "EHT.js") {
+      if (p.filename === "core/EHT.js") {
         activeThreads += p.threads;
         weakenThreads += p.threads;
         growThreads += p.threads;

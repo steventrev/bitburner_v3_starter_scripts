@@ -5,8 +5,8 @@
 
 // Automatically purchases and upgrades personal servers (pserv-0 .. pserv-max).
 // By default, preps each server for batch/batch.js (copies batch workers and keeps RAM free).
-// Pass --eht to deploy EHT.js instead: run buyservers.js --eht [target] [maxRamExponent]
-// Usage: run buyservers.js [maxRamExponent]
+// Pass --eht to deploy core/EHT.js instead: run core/buyservers.js --eht [target] [maxRamExponent]
+// Usage: run core/buyservers.js [maxRamExponent]
 
 const BATCH_WORKERS = ["batch/h.js", "batch/w.js", "batch/g.js"];
 const PORT_OPENERS = ["BruteSSH.exe", "FTPCrack.exe", "relaySMTP.exe", "HTTPWorm.exe", "SQLInject.exe"];
@@ -82,19 +82,19 @@ export async function main(ns) {
 
 function prepServer(ns, host, useEht, target) {
   if (useEht) {
-    if (!ns.fileExists("EHT.js")) return;
-    ns.scp("EHT.js", host);
+    if (!ns.fileExists("core/EHT.js")) return;
+    ns.scp("core/EHT.js", host);
     ns.killall(host);
-    const threads = Math.floor(ns.getServerMaxRam(host) / ns.getScriptRam("EHT.js"));
+    const threads = Math.floor(ns.getServerMaxRam(host) / ns.getScriptRam("core/EHT.js"));
     if (threads > 0) {
-      ns.exec("EHT.js", host, threads, target);
+      ns.exec("core/EHT.js", host, threads, target);
     }
     return;
   }
 
-  // Batch mode: remove EHT.js if running and copy batch workers so batch/batch.js on home can use all RAM
-  if (ns.scriptRunning("EHT.js", host)) {
-    ns.scriptKill("EHT.js", host);
+  // Batch mode: remove core/EHT.js if running and copy batch workers so batch/batch.js on home can use all RAM
+  if (ns.scriptRunning("core/EHT.js", host)) {
+    ns.scriptKill("core/EHT.js", host);
   }
   ns.scp(BATCH_WORKERS, host, "home");
 }

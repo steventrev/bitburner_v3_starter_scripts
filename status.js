@@ -20,7 +20,7 @@ const ALL_EXES = [
   "DarkscapeNavigator.exe",
 ];
 const BATCH_SCRIPTS = new Set(["batch/h.js", "batch/g.js", "batch/w.js", "batch/batch.js"]);
-const HACK_SCRIPTS = new Set(["EHT.js", ...BATCH_SCRIPTS]);
+const HACK_SCRIPTS = new Set(["core/EHT.js", ...BATCH_SCRIPTS]);
 
 /** @param {NS} ns */
 export async function main(ns) {
@@ -197,10 +197,10 @@ export async function main(ns) {
       if (p.filename === selfScript && host === "home") continue;
       totalThreads += p.threads;
 
-      if (p.filename === "buyservers.js") services.buyservers = true;
-      else if (p.filename === "gang.js") services.gang = true;
-      else if (p.filename === "share.js") services.shareThreads += p.threads;
-      else if (p.filename === "xp.js") services.xpThreads += p.threads;
+      if (p.filename === "core/buyservers.js") services.buyservers = true;
+      else if (p.filename === "bn2/gang.js") services.gang = true;
+      else if (p.filename === "core/share.js") services.shareThreads += p.threads;
+      else if (p.filename === "core/xp.js") services.xpThreads += p.threads;
       else if (p.filename === "darknet/DarkServer.js" || p.filename === "darknet/Darkweb.js") services.darknet = true;
 
       const targetArg = p.args[0] && !String(p.args[0]).startsWith("--") ? String(p.args[0]) : "";

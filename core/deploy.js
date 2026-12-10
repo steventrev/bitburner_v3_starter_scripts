@@ -5,7 +5,7 @@
 
 /** @param {NS} ns */
 export async function main(ns) {
-  const scriptName = "EHT.js";
+  const scriptName = "core/EHT.js";
   let target = ns.args[0] && !String(ns.args[0]).startsWith("--") ? ns.args[0] : null;
   const includeHome = ns.args.includes("--home");
   const scriptRam = ns.getScriptRam(scriptName);
@@ -69,7 +69,7 @@ export async function main(ns) {
     if (!ns.hasRootAccess(host)) continue;
 
     if (host === "home") {
-      // Stop existing EHT.js on home without killing deploy.js itself
+      // Stop existing core/EHT.js on home without killing core/deploy.js itself
       for (const proc of ns.ps("home")) {
         if (proc.filename === scriptName) {
           ns.kill(proc.pid);

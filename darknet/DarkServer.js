@@ -3,7 +3,8 @@
  * https://github.com/steventrev/bitburner_v3_starter_scripts
  */
 
-// Central coordinator for Darkweb scripts: caches server details & passwords,
+// Central coordinator for Darkweb scripts: checks DarkscapeNavigator.exe,
+// deploys darknet/Darkweb.js on home, caches server details & passwords,
 // logs progress by modelId, and frees shallow stasis links.
 // Usage: run darknet/DarkServer.js [--quiet]
 
@@ -41,6 +42,23 @@ export async function main(ns) {
   }
 
   if (!quiet) ns.tprint("🖥️ Dark Server started. Waiting for requests...");
+
+  // Deploy darknet/Darkweb.js on home if not already running
+  const darkwebScript = "darknet/Darkweb.js";
+  if (!ns.fileExists(darkwebScript, "home")) {
+    ns.tprint(`WARN: ${darkwebScript} not found on home.`);
+  } else if (!ns.scriptRunning(darkwebScript, "home")) {
+    const neededRam = ns.getScriptRam(darkwebScript, "home");
+    const freeRam = ns.getServerMaxRam("home") - ns.getServerUsedRam("home");
+    const darkwebArgs = quiet ? ["--quiet"] : [];
+    if (freeRam < neededRam) {
+      ns.tprint(
+        `WARN: Not enough free RAM on home to start ${darkwebScript} (need ${ns.format.ram(neededRam)}, free ${ns.format.ram(freeRam)}).`,
+      );
+    } else if (ns.exec(darkwebScript, "home", { preventDuplicates: true }, ...darkwebArgs) !== 0) {
+      if (!quiet) ns.tprint(`Started ${darkwebScript}${quiet ? " (--quiet)" : ""}`);
+    }
+  }
 
   const inHandle = ns.port.getHandle(IN_PORT);
   let loop = 0;

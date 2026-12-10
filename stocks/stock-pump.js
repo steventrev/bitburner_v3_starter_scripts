@@ -1,15 +1,15 @@
 /**
- * Pipelined Stock Market Pumper (companion to stock.js)
+ * Pipelined Stock Market Pumper (companion to stocks/stock.js)
  *
  * Uses spare network RAM to pipeline synchronized Drain (hack, stock:false) ->
  * W1 -> Pump (grow, stock:true) -> W2 cycles every ~2s on your top owned stocks.
  * Growing with { stock: true } repeatedly slams stock forecasts & prices upward.
  *
  * Usage:
- *   run stock-pump.js                       -> pipeline top 5 owned stocks (2s cadence)
- *   run stock-pump.js --targets=8           -> pump top 8 owned stocks
- *   run stock-pump.js --pipe=1000           -> 1s cadence (more aggressive)
- *   run stock-pump.js --sym=ECP             -> pump a specific stock symbol
+ *   run stocks/stock-pump.js                       -> pipeline top 5 owned stocks (2s cadence)
+ *   run stocks/stock-pump.js --targets=8           -> pump top 8 owned stocks
+ *   run stocks/stock-pump.js --pipe=1000           -> 1s cadence (more aggressive)
+ *   run stocks/stock-pump.js --sym=ECP             -> pump a specific stock symbol
  */
 
 const SYM_TO_HOST = {
@@ -86,7 +86,7 @@ export async function main(ns) {
   let lastCopy = 0;
 
   ns.tprint(
-    `Started stock-pump.js (pipelined @ ${pipeMs}ms) | Mode: ${forcedSym ? `forced ${forcedSym}` : `top ${maxTargets} owned stocks`} | Run 'tail stock-pump.js' to monitor.`
+    `Started stocks/stock-pump.js (pipelined @ ${pipeMs}ms) | Mode: ${forcedSym ? `forced ${forcedSym}` : `top ${maxTargets} owned stocks`} | Run 'tail stocks/stock-pump.js' to monitor.`
   );
 
   while (true) {
@@ -106,7 +106,7 @@ export async function main(ns) {
     const targets = pickTargets(ns, maxTargets, forcedSym, has4S);
 
     if (targets.length === 0) {
-      ns.print("No owned pumpable stocks right now — waiting for stock.js to buy...");
+      ns.print("No owned pumpable stocks right now — waiting for stocks/stock.js to buy...");
       await ns.sleep(2000);
       continue;
     }

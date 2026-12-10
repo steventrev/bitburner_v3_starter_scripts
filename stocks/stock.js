@@ -6,9 +6,9 @@
 // Standalone 4S TIX Stock Market trader (long-only, BN1-safe, Bitburner v3 native).
 // Ranks bullish stocks by expected return (volatility * (forecast - 0.5)) and compounds each tick.
 // Usage:
-//   run stock.js                 -> trade continuously (keeps $10m cash reserve)
-//   run stock.js --reserve=1e12  -> keep a custom cash reserve (e.g. $1t)
-//   run stock.js --liquidate     -> stop any running stock.js and sell all positions
+//   run stocks/stock.js                 -> trade continuously (keeps $10m cash reserve)
+//   run stocks/stock.js --reserve=1e12  -> keep a custom cash reserve (e.g. $1t)
+//   run stocks/stock.js --liquidate     -> stop any running stocks/stock.js and sell all positions
 
 const COMMISSION = 100_000;
 const DEFAULT_RESERVE = 10_000_000;
@@ -40,7 +40,7 @@ export async function main(ns) {
 
   const startValue = getPortfolioValue(ns);
   ns.tprint(
-    `Started stock.js (4S long-only) | Reserve: $${ns.format.number(cashReserve, 1)} | Starting net worth: $${ns.format.number(startValue, 2)}. Run 'run stock.js --liquidate' to cash out.`
+    `Started stocks/stock.js (4S long-only) | Reserve: $${ns.format.number(cashReserve, 1)} | Starting net worth: $${ns.format.number(startValue, 2)}. Run 'run stocks/stock.js --liquidate' to cash out.`
   );
 
   let realizedProfit = 0;

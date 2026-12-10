@@ -3,23 +3,24 @@
  * https://github.com/steventrev/bitburner_v3_starter_scripts
  */
 
-// Automated Gang manager for BitNode 2+ (Bitburner v3 native).
+// Automated Gang manager — intended for BitNode 2 (or later runs with Source-File 2).
+// Not usable on a first BitNode 1 run; requires the Gang API (BN2 or SF2).
 // Supports both Combat (e.g. Slum Snakes) and Hacking (e.g. NiteSec) gangs:
 // recruits up to 12 members, trains, auto-ascends on a dynamic multiplier curve,
 // buys augmentations/equipment within safe budget caps, manages wanted penalty,
 // and syncs territory warfare clashes with safe win-chance thresholds.
 //
 // Usage:
-//   run gang.js                         -> full auto mode (combat or hacking auto-detected)
-//   run gang.js --create                -> create a Slum Snakes gang if not in one yet
-//   run gang.js --create="NiteSec"      -> create a specific faction's gang
-//   run gang.js --focus=money           -> focus: auto | balanced | money | respect | territory | train
-//   run gang.js --reserve=1e9           -> keep at least $1b cash before buying gear/augs
-//   run gang.js --clash=0.65            -> min win chance to enable territory warfare (default 0.65)
-//   run gang.js --no-ascend             -> disable auto-ascension
-//   run gang.js --no-equip              -> disable auto-buying equipment & augmentations
-//   run gang.js --no-warfare            -> disable territory warfare & clash syncing
-//   run gang.js --tail                  -> open live dashboard log window
+//   run bn2/gang.js                         -> full auto mode (combat or hacking auto-detected)
+//   run bn2/gang.js --create                -> create a Slum Snakes gang if not in one yet
+//   run bn2/gang.js --create="NiteSec"      -> create a specific faction's gang
+//   run bn2/gang.js --focus=money           -> focus: auto | balanced | money | respect | territory | train
+//   run bn2/gang.js --reserve=1e9           -> keep at least $1b cash before buying gear/augs
+//   run bn2/gang.js --clash=0.65            -> min win chance to enable territory warfare (default 0.65)
+//   run bn2/gang.js --no-ascend             -> disable auto-ascension
+//   run bn2/gang.js --no-equip              -> disable auto-buying equipment & augmentations
+//   run bn2/gang.js --no-warfare            -> disable territory warfare & clash syncing
+//   run bn2/gang.js --tail                  -> open live dashboard log window
 
 const MAX_MEMBERS = 12;
 const DEFAULT_CLASH_CHANCE = 0.65;
@@ -64,7 +65,7 @@ export async function main(ns) {
       ns.clearLog();
       ns.print("Not in a gang yet.");
       ns.print(`Join a criminal faction (e.g. Slum Snakes) and create a gang,`);
-      ns.print(`or re-run with: run gang.js --create`);
+      ns.print(`or re-run with: run bn2/gang.js --create`);
     }
     await ns.sleep(5000);
   }
@@ -91,7 +92,7 @@ export async function main(ns) {
   };
 
   ns.tprint(
-    `Started gang.js (${initInfo.faction} | ${isHacking ? "Hacking" : "Combat"} | focus=${opts.focus} | clash>=${Math.round(opts.clashChance * 100)}% | reserve=$${ns.format.number(opts.reserve, 1)}). Run 'tail gang.js' to monitor.`
+    `Started bn2/gang.js (${initInfo.faction} | ${isHacking ? "Hacking" : "Combat"} | focus=${opts.focus} | clash>=${Math.round(opts.clashChance * 100)}% | reserve=$${ns.format.number(opts.reserve, 1)}). Run 'tail bn2/gang.js' to monitor.`
   );
   logEvent(`Started (${initInfo.faction}, ${isHacking ? "Hacking" : "Combat"}, focus=${opts.focus})`);
 
