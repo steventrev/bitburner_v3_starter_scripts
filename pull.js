@@ -19,12 +19,18 @@ const FILES = [
   "share.js",
   "xp.js",
   "status.js",
+  "stock.js",
+  "stock-pump.js",
+  "gang.js",
   "eta.js",
   "path.js",
   "batch/batch.js",
   "batch/h.js",
   "batch/w.js",
   "batch/g.js",
+  "darknet/DarkServer.js",
+  "darknet/Darkweb.js",
+  "darknet/setStasisLink.js",
 ];
 
 /** @param {NS} ns */

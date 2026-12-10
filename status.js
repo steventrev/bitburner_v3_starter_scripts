@@ -17,6 +17,7 @@ const ALL_EXES = [
   "DeepscanV2.exe",
   "ServerProfiler.exe",
   "Formulas.exe",
+  "DarkscapeNavigator.exe",
 ];
 const BATCH_SCRIPTS = new Set(["batch/h.js", "batch/g.js", "batch/w.js", "batch/batch.js"]);
 const HACK_SCRIPTS = new Set(["EHT.js", ...BATCH_SCRIPTS]);
@@ -57,15 +58,85 @@ export async function main(ns) {
   };
   const hasJobs = Object.keys(player.jobs || {}).length > 0;
   const hasTor = ns.hasTorRouter();
+  const stockTier = ns.stock.has4SDataTixApi()
+    ? "4S-TIX"
+    : ns.stock.hasTixApiAccess()
+      ? "TIX"
+      : ns.stock.hasWseAccount()
+        ? "WSE"
+        : "none";
 
   const ownedExes = ALL_EXES.filter((f) => ns.fileExists(f, "home"));
   const ownedOpeners = PORT_OPENERS.filter((f) => ownedExes.includes(f));
   const missingOpeners = PORT_OPENERS.filter((f) => !ownedExes.includes(f));
   const hasFormulas = ownedExes.includes("Formulas.exe");
+  const hasDarknet = ownedExes.includes("DarkscapeNavigator.exe");
 
   const [curIncome, avgIncome] = ns.getTotalScriptIncome();
   const expGain = ns.getTotalScriptExpGain();
   const sharePower = ns.getSharePower();
+
+  let karma = null;
+  try {
+    karma = ns.heart.break();
+  } catch {}
+
+  let gangSummary = null;
+  try {
+    if (ns.gang.inGang()) {
+      const g = ns.gang.getGangInformation();
+      const mNames = ns.gang.getMemberNames();
+      const allGangs = ns.gang.getAllGangInformation();
+      let minWin = 1;
+      for (const [name, data] of Object.entries(allGangs)) {
+        if (name === g.faction || data.territory <= 0) continue;
+        const win = g.power + data.power > 0 ? g.power / (g.power + data.power) : 0.5;
+        if (win < minWin) minWin = win;
+      }
+
+      const taskCounts = {};
+      let sumStat = 0;
+      let sumMult = 0;
+      let maxStat = 0;
+      const memberDetails = [];
+      for (const name of mNames) {
+        const m = ns.gang.getMemberInformation(name);
+        taskCounts[m.task] = (taskCounts[m.task] || 0) + 1;
+        const stat = g.isHacking ? m.hack : (m.str + m.def + m.dex + m.agi) / 4;
+        const mult = g.isHacking ? m.hack_asc_mult : (m.str_asc_mult + m.def_asc_mult + m.dex_asc_mult + m.agi_asc_mult) / 4;
+        const peak = g.isHacking ? m.hack : Math.max(m.str, m.def, m.dex, m.agi);
+        sumStat += stat;
+        sumMult += mult;
+        if (peak > maxStat) maxStat = peak;
+        memberDetails.push({
+          name,
+          task: m.task,
+          stat: Math.round(stat),
+          mult: round2(mult),
+          gear: m.upgrades.length + m.augmentations.length,
+        });
+      }
+
+      const count = mNames.length;
+      gangSummary = {
+        faction: g.faction,
+        type: g.isHacking ? "Hacking" : "Combat",
+        members: `${count}/12`,
+        inc: `$${ns.format.number(g.moneyGainRate * 5, 1)}/s`,
+        respect: `${ns.format.number(g.respect, 1)} (+${ns.format.number(g.respectGainRate * 5, 1)}/s)`,
+        wanted: `${ns.format.number(g.wantedLevel, 1)} (${((1 - g.wantedPenalty) * 100).toFixed(1)}% pen)`,
+        territory: `${(g.territory * 100).toFixed(1)}%`,
+        power: ns.format.number(g.power, 1),
+        warfare: g.territoryWarfareEngaged,
+        minWin: `${(minWin * 100).toFixed(1)}%`,
+        avgStat: count > 0 ? Math.round(sumStat / count) : 0,
+        maxStat: Math.round(maxStat),
+        avgMult: count > 0 ? `${(sumMult / count).toFixed(1)}x` : "1.0x",
+        tasks: taskCounts,
+        memberDetails,
+      };
+    }
+  } catch {}
 
   // Discover all servers via BFS
   const visited = new Set(["home"]);
@@ -97,7 +168,7 @@ export async function main(ns) {
   const batchByTarget = new Map();
   const batchTotal = { threads: 0, h: 0, g: 0, w: 0, ctrl: 0, hosts: new Set() };
   const activeTargets = new Set();
-  const services = { buyservers: false, shareThreads: 0, xpThreads: 0 };
+  const services = { buyservers: false, gang: false, shareThreads: 0, xpThreads: 0, darknet: false };
 
   for (const host of visited) {
     const s = ns.getServer(host);
@@ -127,8 +198,10 @@ export async function main(ns) {
       totalThreads += p.threads;
 
       if (p.filename === "buyservers.js") services.buyservers = true;
+      else if (p.filename === "gang.js") services.gang = true;
       else if (p.filename === "share.js") services.shareThreads += p.threads;
       else if (p.filename === "xp.js") services.xpThreads += p.threads;
+      else if (p.filename === "darknet/DarkServer.js" || p.filename === "darknet/Darkweb.js") services.darknet = true;
 
       const targetArg = p.args[0] && !String(p.args[0]).startsWith("--") ? String(p.args[0]) : "";
       if (HACK_SCRIPTS.has(p.filename) && targetArg && visited.has(targetArg) && targetArg !== "home") {
@@ -265,6 +338,7 @@ export async function main(ns) {
         share: Number(sharePower.toFixed(2)),
         city: player.city,
         tor: hasTor,
+        ...(stockTier !== "none" ? { stock: stockTier } : {}),
         mults,
         skills: {
           str: player.skills.strength,
@@ -272,10 +346,33 @@ export async function main(ns) {
           dex: player.skills.dexterity,
           agi: player.skills.agility,
           cha: player.skills.charisma,
+          ...(player.skills.intelligence > 0 ? { int: player.skills.intelligence } : {}),
         },
+        ...(karma !== null ? { karma: Math.round(karma) } : {}),
         ...(hasJobs ? { jobs: player.jobs } : {}),
         factions: player.factions,
       },
+      ...(gangSummary
+        ? {
+            gang: {
+              faction: gangSummary.faction,
+              type: gangSummary.type,
+              members: gangSummary.members,
+              inc: gangSummary.inc,
+              respect: gangSummary.respect,
+              wanted: gangSummary.wanted,
+              territory: gangSummary.territory,
+              power: gangSummary.power,
+              warfare: gangSummary.warfare,
+              minWin: gangSummary.minWin,
+              avgStat: gangSummary.avgStat,
+              maxStat: gangSummary.maxStat,
+              avgMult: gangSummary.avgMult,
+              tasks: gangSummary.tasks,
+              ...(showAll ? { memberList: gangSummary.memberDetails } : {}),
+            },
+          }
+        : {}),
       ...(installedAugList.length > 0 ? { augs: installedAugList } : {}),
       exes:
         ownedExes.length === ALL_EXES.length
@@ -285,6 +382,7 @@ export async function main(ns) {
               openers: `${ownedOpeners.length}/5`,
               ...(missingOpeners.length ? { need: missingOpeners.map(stripExe) } : {}),
               formulas: hasFormulas,
+              darknet: hasDarknet,
             },
       network: {
         home: homeRamStr,
@@ -308,6 +406,7 @@ export async function main(ns) {
           : {}),
         ...(sortedOtherWorkloads.length > 0 ? { other: otherMap } : {}),
         buyservers: services.buyservers,
+        ...(gangSummary || services.gang ? { gang: services.gang } : {}),
       },
       ...(Object.keys(alerts).length > 0 ? { alerts } : {}),
       targets: topTargets.map(({ host, s }) => {
@@ -359,11 +458,13 @@ export async function main(ns) {
     `Hacking: ${myHack} | Money: $${ns.format.number(player.money, 1)} | Income: $${ns.format.number(curIncome, 1)}/s (Avg: $${ns.format.number(avgIncome, 1)}/s) | XP: ${ns.format.number(expGain, 1)}/s`
   );
   const shareStr = sharePower === 1 ? "1x" : `${sharePower.toFixed(2)}x`;
+  const intStr = player.skills.intelligence > 0 ? ` | Int ${player.skills.intelligence}` : "";
+  const karmaStr = karma !== null ? ` | Karma ${Math.round(karma)}` : "";
   ns.tprint(
-    `Stats: Str ${player.skills.strength} | Def ${player.skills.defense} | Dex ${player.skills.dexterity} | Agi ${player.skills.agility} | Cha ${player.skills.charisma} | Share: ${shareStr}`
+    `Stats: Str ${player.skills.strength} | Def ${player.skills.defense} | Dex ${player.skills.dexterity} | Agi ${player.skills.agility} | Cha ${player.skills.charisma}${intStr}${karmaStr} | Share: ${shareStr}`
   );
   ns.tprint(
-    `Mults: hack ${mults.hack}x | exp ${mults.exp}x | money ${mults.money}x | speed ${mults.speed}x | rep ${mults.rep}x | City: ${player.city} | TOR: ${hasTor ? "Y" : "N"}`
+    `Mults: hack ${mults.hack}x | exp ${mults.exp}x | money ${mults.money}x | speed ${mults.speed}x | rep ${mults.rep}x | City: ${player.city} | TOR: ${hasTor ? "Y" : "N"}${stockTier !== "none" ? ` | Stock: ${stockTier}` : ""}`
   );
   if (hasJobs) {
     const jobStr = Object.entries(player.jobs)
@@ -375,7 +476,7 @@ export async function main(ns) {
   const exeStr =
     ownedExes.length === ALL_EXES.length
       ? `${ownedExes.length}/${ALL_EXES.length} (all)`
-      : `${ownedExes.length}/${ALL_EXES.length} | Openers: ${ownedOpeners.length}/5${missingOpeners.length ? ` (need: ${missingOpeners.map(stripExe).join(", ")})` : ""} | Formulas:${hasFormulas ? "Y" : "N"}`;
+      : `${ownedExes.length}/${ALL_EXES.length} | Openers: ${ownedOpeners.length}/5${missingOpeners.length ? ` (need: ${missingOpeners.map(stripExe).join(", ")})` : ""} | Formulas:${hasFormulas ? "Y" : "N"} | Darknet:${hasDarknet ? "Y" : "N"}`;
   ns.tprint(`Home: ${homeRamStr} | EXEs: ${exeStr}`);
   ns.tprint(`Factions: ${player.factions.join(", ") || "none"}`);
   if (installedAugList.length > 0) {
@@ -385,8 +486,20 @@ export async function main(ns) {
     `Network: ${cloudNames.size}/${cloudLimit} cloud (${ns.format.ram(cloudRam, 0)}) | ${publicRooted}/${publicTotal} public rooted | RAM: ${ns.format.ram(totalUsedRam, 0)} / ${ns.format.ram(totalRootedRam, 0)} (${netPct}%) | ${fmtThreads(ns, totalThreads)} threads`
   );
   ns.tprint(
-    `Services: buyservers(${services.buyservers ? "on" : "off"}) | share(${services.shareThreads ? fmtThreads(ns, services.shareThreads) : "off"}) | xp(${services.xpThreads ? fmtThreads(ns, services.xpThreads) : "off"})`
+    `Services: buyservers(${services.buyservers ? "on" : "off"})${gangSummary || services.gang ? ` | gang(${services.gang ? "on" : "off"})` : ""} | share(${services.shareThreads ? fmtThreads(ns, services.shareThreads) : "off"}) | xp(${services.xpThreads ? fmtThreads(ns, services.xpThreads) : "off"}) | darknet(${services.darknet ? "on" : "off"})`
   );
+
+  if (gangSummary) {
+    const taskStr = Object.entries(gangSummary.tasks)
+      .map(([t, n]) => `${t}×${n}`)
+      .join(", ");
+    ns.tprint(
+      `Gang (${gangSummary.faction} ${gangSummary.type}): ${gangSummary.members} | ${gangSummary.inc} | Respect ${gangSummary.respect} | Wanted ${gangSummary.wanted}`
+    );
+    ns.tprint(
+      `  Territory: ${gangSummary.territory} (power ${gangSummary.power}, warfare ${gangSummary.warfare ? "ON" : "OFF"}, min win ${gangSummary.minWin}) | Avg stat ${gangSummary.avgStat} (max ${gangSummary.maxStat}), mult ${gangSummary.avgMult} | Tasks: ${taskStr}`
+    );
+  }
 
   // --- WORKLOADS ---
   ns.tprint("=== ACTIVE WORKLOADS ===");

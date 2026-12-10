@@ -4,12 +4,14 @@
  */
 
 // One-command bootstrapper for fresh starts, post-prestige runs, and re-runs.
-// Auto-scales from EHT (< 64GB home RAM) to full batch + buyservers + share + XP (64GB+).
-// Usage: run start.js [target] [--targets=N] [--reset] [--no-share] [--no-xp]
+// Auto-scales from EHT (< 64GB home RAM) to full batch + buyservers + share + XP + Darknet (64GB+).
+// Pass --gang to launch gang.js first and budget remaining home RAM cleanly around it.
+// Usage: run start.js [target] [--targets=N] [--reset] [--gang] [--no-share] [--no-xp] [--no-darknet] [--verbose-darknet]
 
 const VERSION = "1.0.0";
 const BATCH_MIN_HOME_RAM = 64;
 const HOME_XP_RESERVE_GB = 64;
+const HOME_SHARE_RESERVE_GB = 16;
 
 /** @param {NS} ns */
 export async function main(ns) {
@@ -19,8 +21,11 @@ export async function main(ns) {
   const explicitTarget = positional[0] || null;
 
   const doReset = flags.includes("--reset");
+  const wantGang = flags.includes("--gang");
   const skipShare = flags.includes("--no-share");
   const skipXp = flags.includes("--no-xp");
+  const skipDarknet = flags.includes("--no-darknet");
+  const quietDarknet = !flags.includes("--verbose-darknet");
 
   // 1. Discover and root all reachable servers
   const allServers = scanAll(ns);
@@ -28,10 +33,10 @@ export async function main(ns) {
   const rootedCount = allServers.filter((h) => h !== "home" && ns.hasRootAccess(h)).length;
   ns.tprint(`Rooted ${newlyRooted} new server(s) (${rootedCount} total rooted).`);
 
-  // 2. Optional clean reset of hacking, batch, share, and XP scripts
+  // 2. Optional clean reset of hacking, batch, share, XP, and Darknet scripts
   if (doReset) {
     stopManagedScripts(ns, allServers);
-    ns.tprint("Stopped existing hacking, batch, share, and XP scripts across the network.");
+    ns.tprint("Stopped existing hacking, batch, share, XP, and Darknet scripts across the network.");
   }
 
   // 3. Choose EHT (early game) vs full auto-suite (64GB+ home RAM)
@@ -65,10 +70,31 @@ export async function main(ns) {
     }
   }
 
+  // Start gang.js FIRST if --gang was passed (claims its ~40GB before batchers/share/XP)
+  let gangRunning = ns.scriptRunning("gang.js", "home");
+  if (wantGang && !gangRunning) {
+    if (ns.fileExists("gang.js", "home")) {
+      const gangRam = ns.getScriptRam("gang.js", "home");
+      const freeHome = homeRam - ns.getServerUsedRam("home");
+      if (freeHome >= gangRam && ns.run("gang.js") !== 0) {
+        gangRunning = true;
+        ns.tprint(`Started gang.js (${ns.format.ram(gangRam, 1)})`);
+      } else {
+        ns.tprint(
+          `WARNING: Not enough free home RAM for gang.js (need ${ns.format.ram(gangRam, 1)}, free ${ns.format.ram(freeHome, 1)} — try 'run start.js --reset --gang').`,
+        );
+      }
+    } else {
+      ns.tprint("ERROR: gang.js not found on home.");
+    }
+  }
+
   // Start cloud server auto-buyer/upgrader
   if (ns.fileExists("buyservers.js", "home") && !ns.scriptRunning("buyservers.js", "home")) {
-    ns.run("buyservers.js");
-    ns.tprint("Started buyservers.js");
+    const buyRam = ns.getScriptRam("buyservers.js", "home");
+    if (homeRam - ns.getServerUsedRam("home") >= buyRam && ns.run("buyservers.js") !== 0) {
+      ns.tprint("Started buyservers.js");
+    }
   }
 
   // Allocate dedicated share and XP cloud servers BEFORE batching so batchers cannot race for their RAM.
@@ -127,19 +153,30 @@ export async function main(ns) {
     }
   }
 
-  // Start HWGW batcher(s)
+  // Start HWGW batcher(s), capped to what actually fits in free home RAM
   if (ns.fileExists("batch/batch.js", "home")) {
     const cloudNames = new Set(pservs);
+    const batchRam = ns.getScriptRam("batch/batch.js", "home");
     const targets = explicitTarget ? [explicitTarget] : selectTopTargets(ns, allServers, maxTargets, cloudNames);
     const started = [];
+    let skippedForRam = 0;
     for (const t of targets) {
       if (!ns.isRunning("batch/batch.js", "home", t)) {
+        const freeHome = homeRam - ns.getServerUsedRam("home");
+        if (freeHome < batchRam) {
+          skippedForRam++;
+          continue;
+        }
         const pid = ns.run("batch/batch.js", 1, t);
         if (pid !== 0) started.push(t);
       }
     }
     if (started.length > 0) {
-      ns.tprint(`Started batch/batch.js on: ${started.join(", ")}`);
+      ns.tprint(
+        `Started batch/batch.js on: ${started.join(", ")}${skippedForRam > 0 ? ` (${skippedForRam} skipped — home RAM tight${gangRunning ? " with gang.js" : ""})` : ""}`,
+      );
+    } else if (skippedForRam > 0) {
+      ns.tprint(`Skipped batch/batch.js (insufficient free home RAM${gangRunning ? " while gang.js is running" : ""}).`);
     } else {
       ns.tprint(`batch/batch.js already running on top target(s) (pass --reset to rebalance).`);
     }
@@ -147,14 +184,40 @@ export async function main(ns) {
     ns.tprint("ERROR: batch/batch.js not found on home.");
   }
 
-  // 4. Fill remaining home RAM:
-  //    - < 4 cloud servers: run share.js on home for early faction rep.
+  // 4. Auto-start Darknet only if DarkscapeNavigator.exe (dnet API) is owned and RAM permits
+  if (!skipDarknet) {
+    if (!ns.fileExists("DarkscapeNavigator.exe", "home")) {
+      ns.tprint("DarkscapeNavigator.exe not owned: skipping Darknet scripts (buy via TOR, then re-run start.js).");
+    } else {
+      const darknetArgs = quietDarknet ? ["--quiet"] : [];
+      if (ns.fileExists("darknet/DarkServer.js", "home") && !ns.scriptRunning("darknet/DarkServer.js", "home")) {
+        const ram = ns.getScriptRam("darknet/DarkServer.js", "home");
+        if (homeRam - ns.getServerUsedRam("home") >= ram && ns.run("darknet/DarkServer.js", 1, ...darknetArgs) !== 0) {
+          ns.tprint(`Started darknet/DarkServer.js${quietDarknet ? " (--quiet)" : ""}`);
+        }
+      }
+      if (ns.fileExists("darknet/Darkweb.js", "home") && !ns.scriptRunning("darknet/Darkweb.js", "home")) {
+        const ram = ns.getScriptRam("darknet/Darkweb.js", "home");
+        if (homeRam - ns.getServerUsedRam("home") >= ram && ns.run("darknet/Darkweb.js", 1, ...darknetArgs) !== 0) {
+          ns.tprint(`Started darknet/Darkweb.js${quietDarknet ? " (--quiet)" : ""}`);
+        }
+      }
+    }
+  }
+
+  // 5. Fill remaining home RAM:
+  //    - < 4 cloud servers: run share.js on home for early faction rep (skipped on 64GB home when gang.js is active
+  //      so utility scripts & batchers have breathing room; otherwise reserves HOME_SHARE_RESERVE_GB).
   //    - >= 4 cloud servers with cloud batch RAM >= home RAM: run xp.js on home (uses home's CPU cores)
-  //      while reserving 64GB headroom for controllers and utility scripts.
+  //      while reserving 64GB headroom for controllers, gang.js, and utility scripts.
   if (pservs.length < 4) {
-    if (!skipShare && ns.fileExists("share.js", "home") && !ns.scriptRunning("share.js", "home")) {
-      if (ns.run("share.js") !== 0) {
-        ns.tprint("Started share.js on home.");
+    if (!skipShare && !(gangRunning && homeRam <= BATCH_MIN_HOME_RAM) && ns.fileExists("share.js", "home") && !ns.scriptRunning("share.js", "home")) {
+      const shareRam = ns.getScriptRam("share.js", "home");
+      const reserve = homeRam >= 128 ? HOME_SHARE_RESERVE_GB : 8;
+      const free = homeRam - ns.getServerUsedRam("home") - reserve;
+      const threads = Math.floor(free / shareRam);
+      if (threads >= 1 && ns.run("share.js", threads, "--worker") !== 0) {
+        ns.tprint(`Started share.js on home (${threads} threads, reserving ${reserve}GB).`);
       }
     }
   } else if (!skipXp && batchPservRam >= homeRam && ns.fileExists("xp.js", "home") && !ns.scriptRunning("xp.js", "home")) {
@@ -241,6 +304,8 @@ function stopManagedScripts(ns, servers) {
     "batch/g.js",
     "share.js",
     "xp.js",
+    "darknet/DarkServer.js",
+    "darknet/Darkweb.js",
   ];
   for (const host of servers) {
     if (!ns.hasRootAccess(host)) continue;
@@ -248,6 +313,24 @@ function stopManagedScripts(ns, servers) {
       if (ns.scriptRunning(script, host)) {
         ns.scriptKill(script, host);
       }
+    }
+  }
+
+  // Also kill old Darkweb.js copies on any known Darknet servers recorded in DarkServer.txt
+  if (ns.fileExists("DarkServer.txt", "home")) {
+    try {
+      const db = JSON.parse(ns.read("DarkServer.txt"));
+      for (const host of Object.keys(db)) {
+        try {
+          if (ns.scriptRunning("darknet/Darkweb.js", host)) {
+            ns.scriptKill("darknet/Darkweb.js", host);
+          }
+        } catch {
+          // Server may have gone offline
+        }
+      }
+    } catch {
+      // Ignore malformed DarkServer.txt
     }
   }
 }
